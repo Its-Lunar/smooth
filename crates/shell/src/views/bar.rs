@@ -1352,36 +1352,26 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let (time, full) = t.shown();
-            f.gap(10.0);
-            f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, full, c.accent, c.track);
-                ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
-            });
-            f.gap(10.0);
-            let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
-            f.sized(&time, &like, 15.0, 600, c.text);
+            let ring_color = if t.paused.is_some() { c.dim } else { c.accent };
             f.gap(8.0);
-            f.text(
-                if t.paused.is_some() {
-                    tr("Paused")
+            f.add(34.0, |ui, r| {
+                let d = r.center(34.0, 34.0);
+                ui.p.circle(d.cx(), d.cy(), 15.5, c.well);
+                ui.p.ring(d.cx(), d.cy(), 14.5, 3.2, full, ring_color, c.track);
+                let (gl, l) = if t.paused.is_some() {
+                    (g::PLAY, tr("Resume"))
                 } else if t.focus {
-                    tr("Focus")
-                } else if t.counts_up() {
-                    tr("Stopwatch")
+                    (g::FOCUS, tr("Pause"))
                 } else {
-                    tr("Timer")
-                },
-                12.5,
-                400,
-                c.dim,
-            );
-            f.gap(10.0);
-            f.add(30.0, |ui, r| {
-                let r = r.center(30.0, 30.0);
-                let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
-                ui.icon_button(r, gl, l, Act::TimerPause);
+                    (g::PAUSE, tr("Pause"))
+                };
+                ui.p.icon(gl, d, 12.0, if t.paused.is_some() { c.text } else { c.dim });
+                ui.spot(d, l, 17.0, Act::TimerPause);
             });
-            f.gap(8.0);
+            f.gap(9.0);
+            let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
+            f.sized(&time, &like, 14.5, 600, c.text);
+            f.gap(12.0);
         }
         Pill::Toast => {
             let Some(t @ Toast { note: n, to, .. }) = &st.toast else { return };
@@ -1569,9 +1559,12 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
             let (time, full) = t.shown();
-            f.gap(9.0);
-            f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, full, c.accent, c.track);
+            let ring_color = if t.paused.is_some() { c.dim } else { c.accent };
+            f.gap(8.0);
+            f.add(32.0, |ui, r| {
+                let d = r.center(32.0, 32.0);
+                ui.p.circle(d.cx(), d.cy(), 14.5, c.well);
+                ui.p.ring(d.cx(), d.cy(), 13.5, 3.2, full, ring_color, c.track);
                 ui.p.icon(
                     if t.paused.is_some() {
                         g::PAUSE
@@ -1580,14 +1573,14 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                     } else {
                         g::TIMER
                     },
-                    r,
+                    d,
                     11.0,
                     c.dim,
                 );
             });
             f.gap(2.0);
-            f.sized(&time, &time.replace(|c: char| c.is_ascii_digit(), "0"), 12.5, 600, c.text);
-            f.gap(9.0);
+            f.sized(&time, &time.replace(|c: char| c.is_ascii_digit(), "0"), 12.0, 600, c.text);
+            f.gap(8.0);
         }
         Pill::Next(start, _) => {
             let min = (start - st.now + 59) / 60;

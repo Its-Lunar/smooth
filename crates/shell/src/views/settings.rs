@@ -840,6 +840,7 @@ fn islands(l: &mut List) {
     let clock = cfg.status.shows(Symbol::Clock);
     symbol(l, tr("Clock"), Symbol::Clock);
     if clock {
+        l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
         l.toggle(tr("Show seconds"), "", cfg.status.seconds, |c| c.status.seconds ^= true);
     }
     let widest = DateShows::ALL.iter().map(|d| l.ui.p.measure(&date_name(st, *d), 13.0, 600)).fold(0.0, f32::max);
