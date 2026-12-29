@@ -126,10 +126,16 @@ fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
     let room = ctx.h - if st.cfg.search.start_at == StartAt::Middle { (2.0 * crate::layout::strip(st)).max(120.0) } else { 24.0 };
     (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
 }
-/// Where it is in the middle of the screen. The field stays where it is when typing turns Start into search.
+/// Centered right above the bar with a clean gap.
 pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
-    let (m, top) = (crate::layout::middle(ctx, s), crate::layout::middle(ctx, rest(st, ctx)).y);
-    rect(m.x, top.min(ctx.h - s.1 - 12.0).max(12.0), s.0, s.1)
+    let (edge, screen) = (st.cfg.bar.edge, (ctx.w, ctx.h));
+    let center = edge.place(screen, smooth_core::layout::Seat { at: edge.turn(screen).0 / 2.0, ..Default::default() });
+    let anchored = crate::layout::above(st, ctx, center, s, 12.0);
+    let m = crate::layout::middle(ctx, s);
+    match edge {
+        smooth_core::config::Edge::Top | smooth_core::config::Edge::Bottom => rect(m.x, anchored.y, s.0, s.1),
+        smooth_core::config::Edge::Left | smooth_core::config::Edge::Right => rect(anchored.x, m.y, s.0, s.1),
+    }
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -520,8 +526,8 @@ mod tests {
                 st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("notes"));
                 let search = middle(&st, ctx, super::size(&st, ctx));
                 assert!(start.x >= 0.0 && start.right() <= w && start.bottom() <= h - 60.0, "{start:?} on {w}x{h}");
-                assert!(search.bottom() <= h && search.y <= start.y, "{search:?} on {w}x{h}");
-                assert!(h < 600.0 || search.y == start.y);
+                assert!(search.bottom() <= h - 60.0, "{search:?} on {w}x{h}");
+                assert!(h < 600.0 || (search.bottom() - start.bottom()).abs() < 1.0, "start={start:?} search={search:?} on {w}x{h}");
             }
         }
     }
