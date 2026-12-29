@@ -1,6 +1,6 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("sync-color", "clean", "status", "restart-smooth", "argus", "anim-fast", "smooth-style", "find")]
+    [ValidateSet("sync-color", "clean", "status", "restart-smooth", "argus", "anim-fast", "smooth-style", "find", "game-on", "game-off", "benchmark", "startup-audit", "update")]
     [string]$Action,
     [string]$Query = "",
     [double]$Tint = 0.3,
@@ -29,6 +29,7 @@ function Get-WallpaperAccent {
             Where-Object { Test-Path $_ } |
             Select-Object -First 1
         if (-not $preview) { return $null }
+
         Add-Type -AssemblyName System.Drawing
         $bmp = [System.Drawing.Bitmap]::FromFile($preview)
         $sx = [Math]::Max(1, [int]($bmp.Width / 40))
@@ -46,13 +47,13 @@ function Get-WallpaperAccent {
             }
         }
         $bmp.Dispose()
-        if ($wS -le 0) { return @{ Hex = "#6094f1"; R = 96; G = 148; B = 241 } }
+        if ($wS -le 0) { return @{ Hex = "#6094f1"; Abgr = [int]0xfff19460; Argb = [int]0xc46094f1 } }
         $r = [Math]::Min(255, [int](($rS / $wS) * 1.25))
         $g = [Math]::Min(255, [int](($gS / $wS) * 1.25))
         $b = [Math]::Min(255, [int](($bS / $wS) * 1.25))
+        # DWM AccentColor expects ABGR; ColorizationColor expects ARGB
         return @{
-            Hex = ("#{0:x2}{1:x2}{2:x2}" -f $r, $g, $b)
-            R = $r; G = $g; B = $b
+            Hex  = ("#{0:x2}{1:x2}{2:x2}" -f $r, $g, $b)
             Abgr = [int](0xff000000 -bor ($b -shl 16) -bor ($g -shl 8) -bor $r)
             Argb = [int](0xc4000000 -bor ($r -shl 16) -bor ($g -shl 8) -bor $b)
         }
@@ -66,17 +67,15 @@ switch ($Action) {
         $totRam = [Math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
         $cpu = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
         $cFree = [Math]::Round((Get-PSDrive C).Free / 1GB, 2)
-        Write-Host "CPU: ${cpu}% | RAM: $usedRam / $totRam GB | C:\ Free: ${cFree} GB" -ForegroundColor Cyan
+        Write-Host "cpu: ${cpu}% | ram: $usedRam / $totRam GB | c: ${cFree} GB free"
         Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion | Format-Table -AutoSize
-        Write-Host "Top 10 Processes by RAM:" -ForegroundColor Yellow
         Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name, Id, @{N='MB';E={[Math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize
-        Write-Host "Custom OS Stack:" -ForegroundColor Yellow
         Get-Process -Name "smooth","argus*","Files*","Everything","windhawk","wallpaper64","glazewm" -ErrorAction SilentlyContinue |
             Select-Object Name, Id, @{N='MB';E={[Math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize
     }
     "sync-color" {
         $a = Get-WallpaperAccent
-        if (-not $a) { Write-Host "Could not detect Wallpaper Engine preview."; exit 1 }
+        if (-not $a) { Write-Host "no Wallpaper Engine preview found"; exit 1 }
         Set-ItemProperty "HKCU:\Software\Microsoft\Windows\DWM" -Name "AccentColor" -Value $a.Abgr -Type DWord -ErrorAction SilentlyContinue
         Set-ItemProperty "HKCU:\Software\Microsoft\Windows\DWM" -Name "ColorizationColor" -Value $a.Argb -Type DWord -ErrorAction SilentlyContinue
         $glaze = "$env:USERPROFILE\.glzr\glazewm\config.yaml"
@@ -93,49 +92,135 @@ switch ($Action) {
             }
             $j | ConvertTo-Json -Depth 12 | Set-Content $wt.FullName -Encoding UTF8
         }
-        Write-Host "Synced Windows DWM, GlazeWM, and Windows Terminal to $($a.Hex)!" -ForegroundColor Green
+        Write-Host "synced accent to $($a.Hex)"
     }
     "clean" {
         $beforeFree = [Math]::Round((Get-PSDrive C).Free / 1GB, 2)
-        $beforeRam = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 2)
         Remove-Item "$env:TEMP\*" -Recurse -Force -ErrorAction SilentlyContinue
-        # Clear Smooth temp logs if any
         Remove-Item "$env:LOCALAPPDATA\Smooth\out.txt","$env:LOCALAPPDATA\Smooth\err.txt" -Force -ErrorAction SilentlyContinue
-        [System.GC]::Collect()
         $afterFree = [Math]::Round((Get-PSDrive C).Free / 1GB, 2)
-        $afterRam = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 2)
-        Write-Host "Cleaned temp files! C:\ Free: ${beforeFree} GB -> ${afterFree} GB | Free RAM: ${beforeRam} GB -> ${afterRam} GB" -ForegroundColor Green
+        Write-Host "c: free $beforeFree GB -> $afterFree GB"
     }
     "anim-fast" {
         Set-ItemProperty "HKCU:\Control Panel\Desktop" -Name "MenuShowDelay" -Value "0" -Type String -ErrorAction SilentlyContinue
         Set-ItemProperty "HKCU:\Control Panel\Desktop\WindowMetrics" -Name "MinAnimate" -Value "1" -Type String -ErrorAction SilentlyContinue
-        Write-Host "Tuned crisp UI animations (MenuShowDelay=0, smooth DWM window animations)." -ForegroundColor Green
+        Write-Host "menu delay set to 0ms"
     }
     "smooth-style" {
         $cfg = "$env:LOCALAPPDATA\Smooth\config.toml"
+        if (-not (Test-Path $cfg)) { Write-Host "smooth config not found"; exit 1 }
         $raw = Get-Content $cfg -Raw
         $t = [Math]::Round([Math]::Max(0.3, [Math]::Min(0.95, $Tint)), 2)
         $raw = $raw -replace '(?m)^tint\s*=.*$', "tint = $t"
         $raw = $raw -replace '(?m)^speed\s*=.*$', "speed = `"$Speed`""
         Set-Content $cfg -Value $raw -NoNewline
-        Write-Host "Updated Smooth config: tint=$t, speed=$Speed" -ForegroundColor Green
+        Write-Host "smooth: tint=$t speed=$Speed"
     }
     "restart-smooth" {
+        $exe = "C:\Users\thera\Downloads\smooth.exe"
+        if (-not (Test-Path $exe)) { $exe = "$env:LOCALAPPDATA\LunarOS\smooth.exe" }
+        if (-not (Test-Path $exe)) { Write-Host "smooth.exe not found"; exit 1 }
         Stop-Process -Name "smooth" -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 350
-        Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"C:\Users\thera\Downloads\smooth.exe"' } | Out-Null
+        Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" } | Out-Null
         Start-Sleep -Milliseconds 800
         Get-Process -Name "smooth" -ErrorAction SilentlyContinue | Select-Object Name, Id, @{N='MB';E={[Math]::Round($_.WorkingSet64/1MB,1)}}
     }
     "argus" {
-        Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"C:\Users\thera\AppData\Local\Argus\Argus.exe"' } | Out-Null
+        $exe = "$env:LOCALAPPDATA\Argus\Argus.exe"
+        if (-not (Test-Path $exe)) { Write-Host "Argus.exe not found"; exit 1 }
+        Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" } | Out-Null
     }
     "find" {
         $ev = "C:\Program Files\Everything\Everything.exe"
-        if (Test-Path $ev) {
-            Start-Process $ev -ArgumentList "-search `"$Query`""
-        } else {
-            Write-Host "Everything.exe not found at $ev"
+        if (-not (Test-Path $ev)) { Write-Host "Everything.exe not found"; exit 1 }
+        $safeQuery = $Query.Replace('"', '')
+        Start-Process -FilePath $ev -ArgumentList @("-search", $safeQuery)
+    }
+    "game-on" {
+        $we = Get-ItemProperty "HKCU:\Software\WallpaperEngine" -ErrorAction SilentlyContinue
+        if ($we -and $we.installPath -and (Test-Path $we.installPath)) {
+            Start-Process $we.installPath -ArgumentList "-control pause" -NoNewWindow -ErrorAction SilentlyContinue
+            Write-Host "paused wallpaper engine"
+        }
+        New-Item "HKCU:\Software\Microsoft\GameBar" -Force -ErrorAction SilentlyContinue | Out-Null
+        Set-ItemProperty "HKCU:\Software\Microsoft\GameBar" -Name "AllowAutoGameMode" -Value 1 -Type DWord -ErrorAction SilentlyContinue
+        Set-ItemProperty "HKCU:\Software\Microsoft\GameBar" -Name "AutoGameModeEnabled" -Value 1 -Type DWord -ErrorAction SilentlyContinue
+        $hp = powercfg /list | Select-String "High performance" | Select-Object -First 1
+        if ($hp -and $hp.Line -match '([0-9a-fA-F\-]{36})') {
+            powercfg /setactive $matches[1] | Out-Null
+            Write-Host "power plan: high performance"
+        }
+        $freeRam = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 2)
+        Write-Host "game mode on ($freeRam GB free)"
+    }
+    "game-off" {
+        $we = Get-ItemProperty "HKCU:\Software\WallpaperEngine" -ErrorAction SilentlyContinue
+        if ($we -and $we.installPath -and (Test-Path $we.installPath)) {
+            Start-Process $we.installPath -ArgumentList "-control play" -NoNewWindow -ErrorAction SilentlyContinue
+            Write-Host "resumed wallpaper engine"
+        }
+        $bal = powercfg /list | Select-String "Balanced" | Select-Object -First 1
+        if ($bal -and $bal.Line -match '([0-9a-fA-F\-]{36})') {
+            powercfg /setactive $matches[1] | Out-Null
+            Write-Host "power plan: balanced"
+        }
+        Write-Host "game mode off"
+    }
+    "benchmark" {
+        $os = Get-CimInstance Win32_OperatingSystem
+        $snap = [PSCustomObject]@{
+            timestamp      = (Get-Date).ToString("o")
+            ram_total_mb   = [Math]::Round($os.TotalVisibleMemorySize / 1024, 1)
+            ram_used_mb    = [Math]::Round(($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) / 1024, 1)
+            process_count  = (Get-Process).Count
+            c_free_gb      = [Math]::Round((Get-PSDrive C).Free / 1GB, 2)
+            smooth_mb      = [Math]::Round(((Get-Process -Name "smooth" -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
+            explorer_mb    = [Math]::Round(((Get-Process -Name "explorer" -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
+            lunar_stack_mb = [Math]::Round(((Get-Process -Name "smooth","argus*","Everything","windhawk" -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
+        }
+        $dir = Join-Path $env:LOCALAPPDATA "LunarOS"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $out = Join-Path $dir "benchmark.json"
+        $snap | ConvertTo-Json | Set-Content -Path $out -Encoding UTF8
+        $snap | Format-List
+        Write-Host "saved: $out"
+    }
+    "startup-audit" {
+        $run = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
+        if ($run) {
+            $run.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" } | ForEach-Object {
+                $exeName = [System.IO.Path]::GetFileNameWithoutExtension(($_.Value -replace '^"|".*$', '').Trim())
+                $mb = [Math]::Round(((Get-Process -Name $exeName -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
+                [PSCustomObject]@{ Name = $_.Name; RunningMB = $mb; Command = $_.Value }
+            } | Sort-Object RunningMB -Descending | Format-Table -AutoSize
+        }
+    }
+    "update" {
+        $current = "v1.1.0"
+        Write-Host "checking releases (current: $current)..."
+        try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/Its-Lunar/LunarOS/releases/latest" -Headers @{ "User-Agent" = "LunarOS-Updater" } -TimeoutSec 15
+            $latest = $rel.tag_name
+            if (-not $latest -or $latest -eq $current) {
+                Write-Host "already on latest ($current)"
+                exit 0
+            }
+            $asset = $rel.assets | Where-Object { $_.name -eq "LunarOS-Setup.exe" } | Select-Object -First 1
+            if (-not $asset -or -not ($asset.browser_download_url -like "https://github.com/Its-Lunar/LunarOS/*")) {
+                Write-Host "new release $latest found at $($rel.html_url)"
+                exit 0
+            }
+            $out = Join-Path $env:USERPROFILE "Downloads\LunarOS-Setup-$latest.exe"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $out -TimeoutSec 120
+            if ((Get-Item $out).Length -lt 1MB) {
+                Remove-Item $out -Force -ErrorAction SilentlyContinue
+                Write-Host "download looked truncated, removed it"
+                exit 1
+            }
+            Write-Host "downloaded $out"
+        } catch {
+            Write-Host "update check failed: $($_.Exception.Message)"
         }
     }
 }
