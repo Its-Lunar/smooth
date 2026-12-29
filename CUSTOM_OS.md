@@ -4,7 +4,7 @@ Reusable commands and workflows for managing **Its-Lunar/smooth**, **Its-Lunar/A
 
 Run any action with:
 ```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\thera\.gemini\antigravity\scratch\smooth\tools\os-ctl.ps1" -Action <action>
+powershell -ExecutionPolicy Bypass -File "W:\Projects\smooth\tools\os-ctl.ps1" -Action <action>
 ```
 
 ## Quick Actions
@@ -24,14 +24,14 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\thera\.gemini\antigravity\scr
 
 ### Rebuild Smooth (Fast Dev vs. Tiny Release)
 ```powershell
-Set-Location "C:\Users\thera\.gemini\antigravity\scratch\smooth"
+Set-Location "W:\Projects\smooth"
 cargo build --profile fast   # ~30-60s, for rapid iteration
 cargo build --release        # LTO fat, opt-level z, stripped (~4.2 MB)
 ```
 
 ### Push Changes to Fork (`Its-Lunar/smooth`)
 ```powershell
-Set-Location "C:\Users\thera\.gemini\antigravity\scratch\smooth"
+Set-Location "W:\Projects\smooth"
 git status -s
 git add -A
 git commit -m "chore: update custom os config and docs"
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\Optimize-Wi
 ## Key File Locations
 - **Smooth binary:** `C:\Users\thera\Downloads\smooth.exe` (backup: `smooth.exe.bak`)
 - **Smooth config:** `C:\Users\thera\AppData\Local\Smooth\config.toml`
-- **Smooth fork repo:** `C:\Users\thera\.gemini\antigravity\scratch\smooth` (`custom/liquid-glass-vinyl-we`)
+- **Smooth fork repo:** `W:\Projects\smooth` (`custom/liquid-glass-vinyl-we`)
 - **Argus binary:** `C:\Users\thera\AppData\Local\Argus\Argus.exe`
 - **Files launcher:** `C:\Users\thera\AppData\Local\Files\Files.App.Launcher.exe` (revert: `UnsetFilesAsDefault.reg`)
 - **GlazeWM config:** `C:\Users\thera\.glzr\glazewm\config.yaml`
