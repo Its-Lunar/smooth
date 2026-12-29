@@ -117,9 +117,11 @@ switch ($Action) {
         Write-Host "smooth: tint=$t speed=$Speed"
     }
     "restart-smooth" {
-        $exe = "C:\Users\thera\Downloads\smooth.exe"
+        $exe = Join-Path $env:USERPROFILE "Downloads\smooth.exe"
         if (-not (Test-Path $exe)) { $exe = "$env:LOCALAPPDATA\LunarOS\smooth.exe" }
         if (-not (Test-Path $exe)) { Write-Host "smooth.exe not found"; exit 1 }
+        $item = Get-Item -LiteralPath $exe -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { Write-Host "refusing reparse point: $exe"; exit 1 }
         Stop-Process -Name "smooth" -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 350
         Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" } | Out-Null
@@ -129,18 +131,22 @@ switch ($Action) {
     "argus" {
         $exe = "$env:LOCALAPPDATA\Argus\Argus.exe"
         if (-not (Test-Path $exe)) { Write-Host "Argus.exe not found"; exit 1 }
+        $item = Get-Item -LiteralPath $exe -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { Write-Host "refusing reparse point: $exe"; exit 1 }
         Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" } | Out-Null
     }
     "find" {
         $ev = "C:\Program Files\Everything\Everything.exe"
         if (-not (Test-Path $ev)) { Write-Host "Everything.exe not found"; exit 1 }
+        $item = Get-Item -LiteralPath $ev -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { Write-Host "refusing reparse point: $ev"; exit 1 }
         $safeQuery = $Query.Replace('"', '')
         Start-Process -FilePath $ev -ArgumentList @("-search", $safeQuery)
     }
     "game-on" {
         $we = Get-ItemProperty "HKCU:\Software\WallpaperEngine" -ErrorAction SilentlyContinue
         if ($we -and $we.installPath -and (Test-Path $we.installPath)) {
-            Start-Process $we.installPath -ArgumentList "-control pause" -NoNewWindow -ErrorAction SilentlyContinue
+            Start-Process $we.installPath -ArgumentList "-control", "pause" -WindowStyle Hidden -ErrorAction SilentlyContinue
             Write-Host "paused wallpaper engine"
         }
         New-Item "HKCU:\Software\Microsoft\GameBar" -Force -ErrorAction SilentlyContinue | Out-Null
@@ -157,7 +163,7 @@ switch ($Action) {
     "game-off" {
         $we = Get-ItemProperty "HKCU:\Software\WallpaperEngine" -ErrorAction SilentlyContinue
         if ($we -and $we.installPath -and (Test-Path $we.installPath)) {
-            Start-Process $we.installPath -ArgumentList "-control play" -NoNewWindow -ErrorAction SilentlyContinue
+            Start-Process $we.installPath -ArgumentList "-control", "play" -WindowStyle Hidden -ErrorAction SilentlyContinue
             Write-Host "resumed wallpaper engine"
         }
         $bal = powercfg /list | Select-String "Balanced" | Select-Object -First 1
@@ -190,37 +196,56 @@ switch ($Action) {
         $run = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
         if ($run) {
             $run.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" } | ForEach-Object {
-                $exeName = [System.IO.Path]::GetFileNameWithoutExtension(($_.Value -replace '^"|".*$', '').Trim())
-                $mb = [Math]::Round(((Get-Process -Name $exeName -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1)
-                [PSCustomObject]@{ Name = $_.Name; RunningMB = $mb; Command = $_.Value }
+                $rawCmd = [string]$_.Value
+                $exePath = if ($rawCmd -match '^\s*"([^"]+)"') { $matches[1] } else { ($rawCmd.Trim() -split '\s+')[0] }
+                $exeName = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
+                $mb = if ($exeName) { [Math]::Round(((Get-Process -Name $exeName -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB), 1) } else { 0.0 }
+                [PSCustomObject]@{ Name = $_.Name; RunningMB = $mb; Command = $rawCmd }
             } | Sort-Object RunningMB -Descending | Format-Table -AutoSize
         }
     }
     "update" {
-        $current = "v1.1.0"
+        $current = "v2.0.0"
         Write-Host "checking releases (current: $current)..."
         try {
-            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/Its-Lunar/LunarOS/releases/latest" -Headers @{ "User-Agent" = "LunarOS-Updater" } -TimeoutSec 15
-            $latest = $rel.tag_name
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/Its-Lunar/LunarOS/releases/latest" -Headers @{ "User-Agent" = "LunarOS-Updater/2.0" } -TimeoutSec 15
+            $latest = [string]$rel.tag_name
             if (-not $latest -or $latest -eq $current) {
                 Write-Host "already on latest ($current)"
                 exit 0
             }
-            $asset = $rel.assets | Where-Object { $_.name -eq "LunarOS-Setup.exe" } | Select-Object -First 1
-            if (-not $asset -or -not ($asset.browser_download_url -like "https://github.com/Its-Lunar/LunarOS/*")) {
-                Write-Host "new release $latest found at $($rel.html_url)"
+            $ver = $latest.TrimStart('v')
+            $expectedName = "LunarOS_${ver}_x64-setup.exe"
+            $asset = $rel.assets | Where-Object { $_.name -eq $expectedName -or $_.name -eq "LunarOS-Installer.exe" } | Select-Object -First 1
+            $sums = $rel.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
+            if (-not $asset -or -not $sums -or -not ($asset.browser_download_url -like "https://github.com/Its-Lunar/LunarOS/releases/download/*") -or -not ($sums.browser_download_url -like "https://github.com/Its-Lunar/LunarOS/releases/download/*")) {
+                Write-Host "new release $latest found at $($rel.html_url) (verify SHA256SUMS.txt manually)"
                 exit 0
             }
-            $out = Join-Path $env:USERPROFILE "Downloads\LunarOS-Setup-$latest.exe"
-            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $out -TimeoutSec 120
-            if ((Get-Item $out).Length -lt 1MB) {
-                Remove-Item $out -Force -ErrorAction SilentlyContinue
-                Write-Host "download looked truncated, removed it"
+            $sumsText = Invoke-RestMethod -Uri $sums.browser_download_url -TimeoutSec 15
+            $expectedHash = $null
+            foreach ($line in ($sumsText -split "`r?`n")) {
+                if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$' -and $matches[2] -eq $asset.name) {
+                    $expectedHash = $matches[1].ToLower()
+                    break
+                }
+            }
+            if (-not $expectedHash) {
+                Write-Host "missing SHA256 entry for $($asset.name); aborting download"
                 exit 1
             }
-            Write-Host "downloaded $out"
+            $out = Join-Path $env:USERPROFILE "Downloads\$($asset.name)"
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $out -TimeoutSec 120
+            $actualHash = (Get-FileHash -Path $out -Algorithm SHA256).Hash.ToLower()
+            if ($actualHash -ne $expectedHash) {
+                Remove-Item $out -Force -ErrorAction SilentlyContinue
+                Write-Host "SHA256 mismatch for $($asset.name); removed file"
+                exit 1
+            }
+            Write-Host "downloaded and verified $out (sha256 OK)"
         } catch {
             Write-Host "update check failed: $($_.Exception.Message)"
+            exit 1
         }
     }
 }
