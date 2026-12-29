@@ -850,6 +850,8 @@ impl Bar {
 #[serde(default)]
 pub struct Status {
     pub seconds: bool,
+    /// Show the clock as a circular analog dial on the bar.
+    pub analog: bool,
     pub date: DateShows,
     /// The date goes below the time.
     pub two_lines: bool,
@@ -1209,6 +1211,7 @@ impl Default for Status {
     fn default() -> Self {
         Self {
             seconds: false,
+            analog: false,
             date: DateShows::Day,
             two_lines: false,
             calendar: false,

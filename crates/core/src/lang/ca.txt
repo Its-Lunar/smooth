@@ -961,3 +961,7 @@ Classic = Classic
 Liquid = Liquid
 Transparency effects are switched off in Windows, so the glass is solid and Liquid glass is unavailable. = Transparency effects are switched off in Windows, so the glass is solid and Liquid glass is unavailable.
 Turn Border to Normal or Clearer to see the bright edge on Liquid glass. = Turn Border to Normal or Clearer to see the bright edge on Liquid glass.
+
+Clock style = Clock style
+Digital = Digital
+Analog = Analog

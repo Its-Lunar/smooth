@@ -4,7 +4,7 @@ Commands for managing `Its-Lunar/smooth`, `Its-Lunar/Argus`, Files, GlazeWM, Eve
 
 Run via:
 ```powershell
-powershell -ExecutionPolicy Bypass -File "W:\Projects\smooth\tools\os-ctl.ps1" -Action <action>
+powershell -ExecutionPolicy Bypass -File "W:\LunarOS\smooth\tools\os-ctl.ps1" -Action <action>
 ```
 
 ## Actions
@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File "W:\Projects\smooth\tools\os-ctl.ps1" -
 ## Build Smooth
 
 ```powershell
-Set-Location "W:\Projects\smooth"
+Set-Location "W:\LunarOS\smooth"
 cargo build --profile fast   # quick dev build
 cargo build --release        # stripped ~4.2 MB build
 ```
@@ -30,7 +30,7 @@ cargo build --release        # stripped ~4.2 MB build
 
 - Smooth binary: `C:\Users\thera\Downloads\smooth.exe` (backup: `smooth.exe.bak`)
 - Smooth config: `C:\Users\thera\AppData\Local\Smooth\config.toml`
-- Smooth repo: `W:\Projects\smooth` (`custom/liquid-glass-vinyl-we`)
+- Smooth repo: `W:\LunarOS\smooth` (`custom/liquid-glass-vinyl-we`)
 - Argus binary: `C:\Users\thera\AppData\Local\Argus\Argus.exe`
 - Files launcher: `C:\Users\thera\AppData\Local\Files\Files.App.Launcher.exe`
 - GlazeWM config: `C:\Users\thera\.glzr\glazewm\config.yaml`

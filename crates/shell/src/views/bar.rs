@@ -724,6 +724,44 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let (name, opens) = if st.cfg.status.calendar { ("Calendar", What::Calendar) } else { ("Home", What::Home) };
             chunk(f, tr(name), format!("{long}{}{}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), &mut |f| {
                 let (time, like) = (st.bar_clock(st.now), st.bar_clock(20 * 3600));
+                if clock && st.cfg.status.analog {
+                    let secs = st.now.rem_euclid(86_400) as f32;
+                    let size = if f.down { 30.0 } else { 32.0 };
+                    let r = size / 2.0 - 1.5;
+                    let show_sec = st.cfg.status.seconds;
+                    f.add(size, |ui, a| {
+                        let d = a.center(size, size);
+                        let (cx, cy) = (d.cx(), d.cy());
+                        ui.p.circle(cx, cy, r, c.well);
+                        ui.p.ring(cx, cy, r, 1.3, 1.0, c.track, c.track);
+                        for i in 0..12 {
+                            let ang = i as f32 * std::f32::consts::TAU / 12.0;
+                            let (s, co) = ang.sin_cos();
+                            let cardinal = i % 3 == 0;
+                            let inner = if cardinal { r - 3.6 } else { r - 2.3 };
+                            let outer = r - 1.2;
+                            let col = if cardinal { c.text.alpha(0.68) } else { c.dim.alpha(0.38) };
+                            ui.p.line(cx + s * inner, cy - co * inner, cx + s * outer, cy - co * outer, if cardinal { 1.3 } else { 0.9 }, col);
+                        }
+                        let hand = |frac: f32, len: f32, width: f32, col: Color| {
+                            let (s, co) = (frac * std::f32::consts::TAU).sin_cos();
+                            ui.p.line(cx, cy, cx + s * len, cy - co * len, width, col);
+                        };
+                        let h = (secs / 3600.0).rem_euclid(12.0) / 12.0;
+                        let m = (secs / 60.0).rem_euclid(60.0) / 60.0;
+                        hand(h, r * 0.48, 2.0, c.text);
+                        hand(m, r * 0.70, 1.5, c.text.alpha(0.92));
+                        if show_sec {
+                            hand((secs % 60.0) / 60.0, r * 0.78, 1.0, c.accent);
+                        }
+                        ui.p.circle(cx, cy, 1.8, if show_sec { c.accent } else { c.text });
+                    });
+                    if !date.is_empty() && !f.down {
+                        f.gap(7.0);
+                        f.text(&date, 12.5, 400, c.dim);
+                    }
+                    return;
+                }
                 if f.down {
                     return lines(f, if clock { &time } else { "" }, &date);
                 }
