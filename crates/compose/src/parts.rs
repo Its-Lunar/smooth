@@ -246,6 +246,111 @@ impl Marquee {
     }
 }
 
+/// A classic spinning vinyl record: grooved dark disc with circular album art in the middle
+/// and a stationary specular sheen above it. Runs on the compositor thread at zero CPU cost.
+pub struct Vinyl {
+    pub visual: ContainerVisual,
+    disc: ContainerVisual,
+    _record: Layer,
+    _sheen: Layer,
+    spinning: Cell<bool>,
+}
+
+impl Vinyl {
+    /// Validate `scale.is_finite() && scale > 0.0` so we never divide by zero or NaN.
+    pub fn new(gfx: &Rc<Gfx>, r: Rect, scale: f32, cover: Option<&crate::painter::Bitmap>) -> Result<Vinyl> {
+        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        let c = &gfx.compositor;
+        let visual = c.CreateContainerVisual()?;
+        visual.SetOffset(v3(r.x, r.y))?;
+        visual.SetSize(v2(r.w, r.h))?;
+
+        let disc = c.CreateContainerVisual()?;
+        disc.SetSize(v2(r.w, r.h))?;
+        disc.SetCenterPoint(v3(r.w / 2.0, r.h / 2.0))?;
+
+        let record = gfx.layer()?;
+        let (lw, lh) = (r.w / scale, r.h / scale);
+        record.paint(lw, lh, scale, |p| {
+            let area = p.area();
+            let (cx, cy, rad) = (area.cx(), area.cy(), area.w.min(area.h) / 2.0);
+            // Dark vinyl body with subtle outer rim.
+            p.circle(cx, cy, rad, smooth_shapes::color::rgb(0x141418));
+            p.stroke(rect(cx - rad + 0.5, cy - rad + 0.5, rad * 2.0 - 1.0, rad * 2.0 - 1.0), rad, 1.0, Color::WHITE.alpha(0.14));
+            // Concentric vinyl grooves.
+            for k in [0.90, 0.84, 0.78, 0.72, 0.67] {
+                let gr = rad * k;
+                p.stroke(rect(cx - gr, cy - gr, gr * 2.0, gr * 2.0), gr, 0.65, Color::WHITE.alpha(0.055));
+            }
+            // Circular album art label in the center.
+            let art_r = rad * 0.60;
+            let art = rect(cx - art_r, cy - art_r, art_r * 2.0, art_r * 2.0);
+            if let Some(bmp) = cover {
+                p.image(bmp, art, art_r, 1.0);
+            } else {
+                p.circle(cx, cy, art_r, smooth_shapes::color::rgb(0x282830));
+            }
+            // Subtle inner label lip + spindle hole.
+            p.stroke(art, art_r, 0.9, Color::BLACK.alpha(0.35));
+            p.circle(cx, cy, 4.2, smooth_shapes::color::rgb(0x0c0c10));
+            p.stroke(rect(cx - 4.2, cy - 4.2, 8.4, 8.4), 4.2, 0.8, Color::WHITE.alpha(0.28));
+        })?;
+        disc.Children()?.InsertAtTop(&record.visual)?;
+
+        // Stationary diagonal vinyl sheen above the spinning grooves.
+        let sheen = gfx.layer()?;
+        sheen.paint(lw, lh, scale, |p| {
+            let area = p.area();
+            let (cx, cy, rad) = (area.cx(), area.cy(), area.w.min(area.h) / 2.0);
+            p.fill_gradient(
+                rect(cx - rad, cy - rad, rad * 2.0, rad * 2.0),
+                rad,
+                &[
+                    (0.00, Color::WHITE.alpha(0.11)),
+                    (0.28, Color::WHITE.alpha(0.02)),
+                    (0.50, Color::WHITE.alpha(0.0)),
+                    (0.72, Color::WHITE.alpha(0.02)),
+                    (1.00, Color::WHITE.alpha(0.09)),
+                ],
+                false,
+            );
+        })?;
+
+        let kids = visual.Children()?;
+        kids.InsertAtTop(&disc)?;
+        kids.InsertAtTop(&sheen.visual)?;
+        Ok(Vinyl { visual, disc, _record: record, _sheen: sheen, spinning: Cell::new(false) })
+    }
+
+    pub fn set_spinning(&self, on: bool) -> Result<()> {
+        if self.spinning.get() == on {
+            return Ok(());
+        }
+        if on {
+            let c = self.disc.Compositor()?;
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            let linear = c.CreateLinearEasingFunction()?;
+            a.InsertKeyFrame(0.0, 0.0)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, 360.0, &linear)?;
+            a.SetDuration(span(Duration::from_secs(9)))?;
+            a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+            self.disc.StartAnimation(h!("RotationAngleInDegrees"), &a)?;
+        } else {
+            self.disc.StopAnimation(h!("RotationAngleInDegrees"))?;
+        }
+        self.spinning.set(on);
+        Ok(())
+    }
+}
+
+impl Drop for Vinyl {
+    fn drop(&mut self) {
+        if self.spinning.get() {
+            let _ = self.disc.StopAnimation(h!("RotationAngleInDegrees"));
+        }
+    }
+}
+
 /// One line of text that gives way to the next: the old one rises and fades while the new one comes up into its place.
 pub struct Verse {
     pub visual: ContainerVisual,

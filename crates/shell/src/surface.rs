@@ -4,7 +4,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
+use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Vinyl, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -468,6 +468,7 @@ pub struct Page {
     focus: Option<Frame>,
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
+    vinyl: Option<(Rect, Option<std::rc::Weak<smooth_compose::Bitmap>>, Vinyl)>,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
     sprites: HashMap<String, Live>,
@@ -504,6 +505,7 @@ impl Page {
             focus: None,
             caret: None,
             wave: None,
+            vinyl: None,
             marquee: None,
             verse: None,
             sprites: HashMap::new(),
@@ -672,6 +674,42 @@ impl Page {
             None => {
                 if let Some(w) = self.wave.take() {
                     self.part_out(cx, w.2.visual.cast()?, soft)?;
+                }
+            }
+        }
+        match self.out.vinyl.clone() {
+            Some((r, cover, playing)) => {
+                let r = px(r, k);
+                let cover_weak = cover.as_ref().map(std::rc::Rc::downgrade);
+                let same_cover = |prev: &Option<std::rc::Weak<smooth_compose::Bitmap>>| match (prev, &cover_weak) {
+                    (Some(a), Some(b)) => std::rc::Weak::ptr_eq(a, b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                let spin = playing && !cx.motion.reduced && !cx.st.saving();
+                match &mut self.vinyl {
+                    Some((at, cid, v)) if *at == r && same_cover(cid) => {
+                        v.set_spinning(spin)?;
+                    }
+                    _ => {
+                        if let Some(v) = self.vinyl.take() {
+                            let _ = v.2.set_spinning(false);
+                            self.part_out(cx, v.2.visual.cast()?, soft)?;
+                        }
+                        let v = Vinyl::new(cx.gfx, r, k, cover.as_deref())?;
+                        v.set_spinning(spin)?;
+                        if soft {
+                            fade(&v.visual, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                        }
+                        kids.InsertAtTop(&v.visual)?;
+                        self.vinyl = Some((r, cover_weak, v));
+                    }
+                }
+            }
+            None => {
+                if let Some(v) = self.vinyl.take() {
+                    let _ = v.2.set_spinning(false);
+                    self.part_out(cx, v.2.visual.cast()?, soft)?;
                 }
             }
         }
@@ -1278,6 +1316,19 @@ impl Surface {
         self.glass.move_to(self.shape(cx, r), spring)
     }
     /// Colours or sizes changed: start over, without a transition.
+    pub fn glint(&self, cx: &Cx, p: Option<Place>) -> Result<()> {
+        let pos = p.and_then(|p| {
+            let s = self.page.spot(p)?;
+            let (ox, oy) = match p {
+                Place::Body(_) => self.page.body.as_ref().map_or((0.0, 0.0), |b| (b.area.x, b.area.y - b.scroll)),
+                Place::Day(_) => self.page.day.as_ref().map_or((0.0, 0.0), |b| (b.area.x, b.area.y - b.scroll)),
+                Place::Chrome(_) => (0.0, 0.0),
+            };
+            let shape = self.glass.shape(Instant::now());
+            Some((shape.rect.x + (s.r.cx() + ox) * cx.scale, shape.rect.y + (s.r.cy() + oy) * cx.scale))
+        });
+        self.glass.glint_at(pos, cx.motion.follow(), cx.motion.reduced)
+    }
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
         self.glass.style(style, &cx.st.pal)?;
         for (p, _) in self.old.drain(..) {

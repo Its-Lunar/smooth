@@ -170,6 +170,8 @@ pub struct Palette {
 }
 
 impl Palette {
+    pub const LIQUID_RIM_DARK: f32 = 0.56;
+    pub const LIQUID_RIM_LIGHT: f32 = 0.90;
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -222,6 +224,70 @@ impl Palette {
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
                 solid: Color::from_hsl(h, 0.16, 0.95),
                 rim: (Color::WHITE.alpha(0.7), Color::WHITE.alpha(0.21)),
+                edge: None,
+                good: rgb(0x16a34a),
+                warn: rgb(0xb45309),
+                bad: rgb(0xdc2626),
+            }
+        }
+    }
+    /// Real optical glass ("Liquid Glass"): crystal-clear low-opacity body, zero muddy haze,
+    /// translucent inner controls, and bright specular rim tokens.
+    pub fn liquid(dark: bool, accent: Color, strength: f32) -> Self {
+        let (h, _, _) = accent.hsl();
+        let strength = if strength.is_finite() { strength.clamp(0.3, 0.95) } else { 0.62 };
+        let t = (strength - 0.3) / 0.65;
+        let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
+        if dark {
+            // Truly transparent crystal glass at low tint (0.05..0.42) — zero foggy milkiness.
+            let alpha = 0.05 + t * 0.38;
+            let base = Color::from_hsl(210.0, 0.08, 0.14);
+            let deep = Color::from_hsl(215.0, 0.10, 0.06);
+            Self {
+                dark,
+                text: rgb(0xffffff),
+                dim: Color::WHITE.alpha(0.80),
+                faint: Color::WHITE.alpha(0.56),
+                card: Color::WHITE.alpha(0.06),
+                track: Color::WHITE.alpha(0.13),
+                well: Color::WHITE.alpha(0.08),
+                raised: Color::WHITE.alpha(0.18),
+                glow: Color::WHITE.alpha(0.10),
+                line: Color::WHITE.alpha(0.14),
+                accent,
+                on_accent,
+                tint: (base.alpha(alpha), deep.alpha((alpha + 0.07).min(0.55))),
+                solid: Color::from_hsl(h, 0.08, 0.09),
+                rim: (Color::WHITE.alpha(Self::LIQUID_RIM_DARK), Color::WHITE.alpha(0.32)),
+                edge: None,
+                good: rgb(0x4ade80),
+                warn: rgb(0xfbbf24),
+                bad: rgb(0xf87171),
+            }
+        } else {
+            // Crystal white optical glass with clean translucency.
+            let alpha = 0.14 + t * 0.42;
+            let base = Color::from_hsl(210.0, 0.12, 0.99);
+            let mut accent = accent;
+            while accent.contrast(Color::WHITE) < 4.5 {
+                accent = accent.mix(Color::BLACK, 0.06);
+            }
+            Self {
+                dark,
+                text: rgb(0x0f0f12),
+                dim: Color::BLACK.alpha(0.78),
+                faint: Color::BLACK.alpha(0.58),
+                card: Color::WHITE.alpha(0.24),
+                track: Color::BLACK.alpha(0.08),
+                well: Color::WHITE.alpha(0.20),
+                raised: Color::WHITE.alpha(0.82),
+                glow: Color::WHITE.alpha(0.18),
+                line: Color::BLACK.alpha(0.10),
+                accent,
+                on_accent: Color::WHITE,
+                tint: (base.alpha(alpha), base.mix(Color::from_hsl(h, 0.14, 0.95), 0.35).alpha((alpha + 0.08).min(0.68))),
+                solid: Color::from_hsl(h, 0.14, 0.96),
+                rim: (Color::WHITE.alpha(Self::LIQUID_RIM_LIGHT), Color::WHITE.alpha(0.62)),
                 edge: None,
                 good: rgb(0x16a34a),
                 warn: rgb(0xb45309),
@@ -307,6 +373,26 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn liquid_small_grey_text_is_readable() {
+        for h in (0..360).step_by(15) {
+            for dark in [true, false] {
+                for s in [0.3, 0.62, 0.95] {
+                    let accent = vivid(Color::from_hsl(h as f32, 0.9, 0.4));
+                    let p = Palette::liquid(dark, accent, s);
+                    let on = |c: Color, below: Color| below.mix(c.alpha(1.0), c.a);
+                    for below in [p.solid, on(p.card, p.solid), on(p.well, p.solid)] {
+                        let (dim, faint) = (on(p.dim, below).contrast(below), on(p.faint, below).contrast(below));
+                        assert!(faint >= 4.5, "liquid hue {h} dark {dark} s {s}: {faint}");
+                        assert!(dim >= faint * 1.4, "liquid greys distinct: {dim} {faint}");
+                    }
+                    assert!(p.tint.0.a < Palette::new(dark, accent, s).tint.0.a);
+                }
+            }
+        }
+        let nan_p = Palette::liquid(true, Color::WHITE, f32::NAN);
+        assert!(nan_p.tint.0.a.is_finite());
     }
     #[test]
     fn a_contrast_theme_stays_readable() {

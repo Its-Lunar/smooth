@@ -4,7 +4,7 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
-use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Previews, Profile, Saving, Several, Tool, TrayDrop};
+use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Material, Previews, Profile, Saving, Several, Tool, TrayDrop};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -997,12 +997,16 @@ impl State {
             return;
         }
         let look = &self.cfg.look;
-        self.pal = Palette::new(dark, accent, look.tint);
-        let line = match look.border {
-            Border::Normal => return,
-            Border::Clear if dark => Color::WHITE.alpha(0.45),
-            Border::Clear => Color::BLACK.alpha(0.30),
-            Border::Off => Color::WHITE.alpha(0.0),
+        self.pal = match look.material {
+            Material::Classic => Palette::new(dark, accent, look.tint),
+            Material::Liquid => Palette::liquid(dark, accent, look.tint),
+        };
+        let line = match (look.material, look.border) {
+            (_, Border::Normal) => return,
+            (Material::Liquid, Border::Clear) => Color::WHITE.alpha(if dark { 0.80 } else { 1.0 }),
+            (Material::Classic, Border::Clear) if dark => Color::WHITE.alpha(0.45),
+            (Material::Classic, Border::Clear) => Color::BLACK.alpha(0.30),
+            (_, Border::Off) => Color::WHITE.alpha(0.0),
         };
         self.pal.rim = (line, line.alpha(line.a * 0.6));
     }

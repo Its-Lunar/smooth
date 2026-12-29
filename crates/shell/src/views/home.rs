@@ -263,15 +263,11 @@ fn media(ui: &mut Ui, r: Rect) {
     ui.wash(r, 18.0, tint, 0.07);
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
-    match &st.cover {
-        Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
-        None => {
-            ui.plate(cover, 13.0, c.track);
-            ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0, 44.0));
-        }
-    }
+    // Spinning vinyl record with circular album art label.
+    let bmp = st.cover.as_ref().map(|k| k.1.clone());
+    ui.out.vinyl = Some((cover, bmp, t.playing));
     if let Some(act) = &open {
-        let s = ui.spot(cover, tr("Open"), 13.0, act.clone());
+        let s = ui.spot(cover, tr("Open"), 46.0, act.clone());
         s.detail = t.title.clone();
     }
     a.cut_left(14.0);
@@ -326,7 +322,7 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.right(&ends[1], row.cut_right(w), 11.5, 400, c.dim);
         let line = row;
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-        let v = (now / t.duration) as f32;
+        let v = if t.duration.is_finite() && t.duration > 0.0 { (now / t.duration).clamp(0.0, 1.0) as f32 } else { 0.0 };
         ui.p.fill(bar, 2.0, c.track);
         ui.p.fill(ui.fixed(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), bar), 2.0, tint);
         if t.can_seek {
@@ -338,8 +334,21 @@ fn media(ui: &mut Ui, r: Rect) {
         }
     }
     use smooth_platform::media::Cmd;
-    transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
-    keys.cut_left(18.0);
+    if t.can_seek && t.duration > 0.0 {
+        let back = (now - 10.0).max(0.0);
+        let fwd = (now + 10.0).min(t.duration);
+        let r1 = keys.cut_left(22.0).center(22.0, 22.0);
+        ui.icon_button(r1, g::BACK, "-10s", Act::Media(Cmd::Seek(back)));
+        keys.cut_left(4.0);
+        transport_keys_compact(ui, keys.cut_left(96.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+        keys.cut_left(4.0);
+        let r2 = keys.cut_left(22.0).center(22.0, 22.0);
+        ui.icon_button(r2, g::FORWARD, "+10s", Act::Media(Cmd::Seek(fwd)));
+        keys.cut_left(10.0);
+    } else {
+        transport_keys(ui, keys.cut_left(128.0), t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+        keys.cut_left(18.0);
+    }
     loudness(ui, keys, &t.app);
 }
 
@@ -360,7 +369,10 @@ fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
         Act::MuteApp(s.exe.clone(), !s.muted),
     );
     icon.role = Role::Toggle(s.muted);
-    let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
+    let pw = ui.p.measure(&super::bar::percent(1.0), 11.0, 600).ceil() + 2.0;
+    let line = rect(r.x + 4.0, r.y, (r.w - pw - 10.0).max(16.0), r.h);
+    let pct = rect(line.right() + 4.0, r.y, pw, r.h);
+    ui.right(&super::bar::percent(v), pct, 11.0, 600, c.dim);
     let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
     ui.p.fill(bar, 2.0, c.track);
     ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
@@ -378,10 +390,36 @@ pub(super) fn transport_keys(
     toggle: Option<smooth_platform::media::Cmd>,
     next: Option<smooth_platform::media::Cmd>,
 ) {
+    transport_keys_spaced(ui, keys, 128.0, [0.0, 48.0, 96.0], playing, prev, toggle, next);
+}
+
+fn transport_keys_compact(
+    ui: &mut Ui,
+    keys: Rect,
+    playing: bool,
+    prev: Option<smooth_platform::media::Cmd>,
+    toggle: Option<smooth_platform::media::Cmd>,
+    next: Option<smooth_platform::media::Cmd>,
+) {
+    // Strictly disjoint 96px layout so `-10s` and `+10s` never overlap `Prev`/`Next`.
+    transport_keys_spaced(ui, keys, 96.0, [0.0, 32.0, 64.0], playing, prev, toggle, next);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn transport_keys_spaced(
+    ui: &mut Ui,
+    keys: Rect,
+    total_w: f32,
+    xs: [f32; 3],
+    playing: bool,
+    prev: Option<smooth_platform::media::Cmd>,
+    toggle: Option<smooth_platform::media::Cmd>,
+    next: Option<smooth_platform::media::Cmd>,
+) {
     let c = ui.c;
-    let m = keys.center(128.0, 32.0);
+    let m = keys.center(total_w, 32.0);
     // They point along the song, so they stay in their order.
-    let [p, k, n] = [0.0, 48.0, 96.0].map(|x| ui.fixed(rect(m.x + x, m.y, 32.0, 32.0), m));
+    let [p, k, n] = xs.map(|x| ui.fixed(rect(m.x + x, m.y, 32.0, 32.0), m));
     if let Some(cmd) = prev {
         ui.icon_button(p, g::PREV, tr("Previous"), Act::Media(cmd));
     }

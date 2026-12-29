@@ -12,13 +12,16 @@ pub struct Spring {
 
 impl Spring {
     pub const fn new(omega: f32, zeta: f32) -> Self {
+        let omega = if omega.is_finite() && omega > 0.01 { omega } else { 0.01 };
+        let zeta = if zeta.is_finite() && zeta > 0.01 { zeta } else { 0.01 };
         Self { omega, zeta }
     }
 
     /// What Windows calls the period of a spring animation. Despite the name it is not the time of
     /// one oscillation but the inverse of the angular frequency (measured, not documented).
     pub fn period(&self) -> Duration {
-        Duration::from_secs_f32(1.0 / self.omega)
+        let w = if self.omega.is_finite() && self.omega > 0.01 { self.omega } else { 0.01 };
+        Duration::from_secs_f32(1.0 / w)
     }
 
     /// Position and velocity `t` seconds after starting at `x0` with velocity `v0`.
@@ -51,8 +54,10 @@ impl Spring {
 
     /// Time until the envelope is within `eps` of the travelled distance.
     pub fn settle(&self, eps: f32) -> f32 {
-        let decay = if self.zeta <= 1.0 { self.zeta * self.omega } else { self.omega * (self.zeta - (self.zeta * self.zeta - 1.0).sqrt()) };
-        -eps.ln() / decay
+        let w = if self.omega.is_finite() && self.omega > 0.01 { self.omega } else { 0.01 };
+        let z = if self.zeta.is_finite() && self.zeta > 0.01 { self.zeta } else { 0.01 };
+        let decay = if z <= 1.0 { z * w } else { w * (z - (z * z - 1.0).sqrt()) }.max(1e-3);
+        (-eps.clamp(1e-6, 0.99).ln() / decay).min(10.0)
     }
 
     pub fn overshoot(&self) -> f32 {
@@ -103,7 +108,7 @@ impl Animated {
         }
         let gone = now.saturating_duration_since(self.start).as_secs_f32();
         const STEP: f32 = 0.004;
-        let steps = ((self.spring.settle(0.0005) - gone) / STEP).max(0.0) as u32;
+        let steps = (((self.spring.settle(0.0005) - gone) / STEP).max(0.0) as u32).min(2500);
         let far = |i: &u32| (self.spring.sample(self.from, self.velocity, self.target, gone + *i as f32 * STEP).0 - self.target).abs() > eps;
         (0..=steps).rev().find(far).map_or(Duration::ZERO, |i| Duration::from_secs_f32((i + 1) as f32 * STEP))
     }
@@ -173,25 +178,25 @@ impl Motion {
     }
     /// The pill growing into a panel, an island opening.
     pub fn panel(&self) -> Option<Spring> {
-        self.spring(15.0, 0.78)
+        self.spring(14.0, 0.76)
     }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
-        self.spring(19.0, 1.0)
+        self.spring(20.0, 0.96)
     }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(22.0, 0.82)
+        self.spring(24.0, 0.80)
     }
     /// One line of a song giving way to the next: slow enough to be seen, done long before the one after it.
     pub fn verse(&self) -> (Option<Spring>, Duration) {
         (self.spring(11.0, 0.85), self.time(240.0))
     }
     pub fn content_in(&self) -> Duration {
-        self.time(150.0)
+        self.time(170.0)
     }
     pub fn content_out(&self) -> Duration {
-        self.time(80.0)
+        self.time(90.0)
     }
     pub fn popover(&self) -> Duration {
         self.time(140.0)

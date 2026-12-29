@@ -688,7 +688,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             // Wi-Fi can stay on in airplane mode, and then nothing else would tell.
                             (Symbol::Network, _) if st.net.flight => f.icon(g::AIRPLANE, 15.0, c.text),
                             (Symbol::Network, _) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
-                            (Symbol::Sound, _) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+                            (Symbol::Sound, _) => {
+                                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                                let v = if st.sound.muted { 0.0 } else { st.sound.volume };
+                                f.step(3.0);
+                                f.sized(&percent(v), &percent(1.0), if f.down { 11.0 } else { 12.0 }, 400, c.dim);
+                            }
                             (Symbol::Battery, Some(b)) => {
                                 f.icon(battery_glyph(b), 17.0, battery_color(b, &c, c.text));
                                 let low = b.percent <= Status::LOW && !b.plugged;
@@ -1597,7 +1602,14 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             let Some(t) = &st.toast else { return };
             f.add(PILL_H, |ui, r| super::note::face(ui, t, r));
         }
-        Pill::Volume => level(f, volume_glyph(st), st.louder.as_ref().map_or(if st.sound.muted { 0.0 } else { st.sound.volume }, |l| l.1)),
+        Pill::Volume => {
+            let v = st.louder.as_ref().map_or(if st.sound.muted { 0.0 } else { st.sound.volume }, |l| l.1);
+            f.add(PILL_H, |ui, r| {
+                ui.p.ring(r.cx(), r.cy() - 4.0, 13.0, 2.4, v, c.accent, c.track);
+                ui.p.icon(volume_glyph(st), rect(r.x, r.y - 4.0, r.w, r.h), 12.0, c.text);
+                ui.center(&format!("{}", (v.clamp(0.0, 1.0) * 100.0).round() as i32), rect(r.x, r.bottom() - 15.0, r.w, 13.0), 10.0, 600, c.text);
+            });
+        }
         Pill::Light => level(f, g::SUN, st.light.map_or(0.0, |l| l.0)),
         Pill::Keyboard => {
             let l = st.keyboard.layout().map_or("", |l| &l.short);

@@ -134,6 +134,10 @@ choice!(
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(
+    /// Optical glass rendering style.
+    Material { Classic, Liquid }
+);
+choice!(
     /// The thin line around the glass.
     Border { Normal, Clear, Off }
 );
@@ -449,6 +453,7 @@ pub struct Switcher {
 pub struct Look {
     pub theme: Theme,
     pub glass: Glass,
+    pub material: Material,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
     /// How dark the shadows are, in per cent. At 0 there are none.
@@ -1111,6 +1116,7 @@ impl Default for Look {
         Self {
             theme: Theme::Auto,
             glass: Glass::Live,
+            material: Material::Classic,
             tint: 0.62,
             shadows: 100.0,
             corners: 100.0,
@@ -1902,5 +1908,19 @@ mod tests {
             assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(of), [0.0, 35.0, 0.0, 100.0, 100.0, 100.0]);
         }
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn material_defaults_and_round_trips() {
+        assert_eq!(Material::default(), Material::Classic);
+        assert_eq!(Look::default().material, Material::Classic);
+        assert_eq!(Config::parse("[look]\ntint = 0.5\n").look.material, Material::Classic);
+        assert_eq!(Config::parse("[look]\nmaterial = \"frosted\"\n").look.material, Material::Classic);
+        for (raw, expected) in [("classic", Material::Classic), ("liquid", Material::Liquid)] {
+            let c = Config::parse(&format!("[look]\nmaterial = \"{raw}\"\n"));
+            assert_eq!(c.look.material, expected);
+            let serialized = toml::to_string_pretty(&c).unwrap();
+            assert!(serialized.contains(&format!("material = \"{raw}\"")), "serialized:\n{serialized}");
+            assert_eq!(Config::parse(&serialized), c);
+        }
     }
 }

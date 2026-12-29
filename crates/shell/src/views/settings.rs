@@ -350,6 +350,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Look => &[
             "look.theme",
             "look.glass",
+            "look.material",
             "look.tint",
             "look.shadows",
             "look.corners",
@@ -579,21 +580,28 @@ fn look(l: &mut List) {
                 tr("Live blurs what is behind; wallpaper costs less"),
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
+            if cfg.look.glass != Glass::Solid {
+                l.pick(
+                    tr("Material"),
+                    tr("Clearer glass with crisp highlights and depth"),
+                    picks!(cfg.look.material, look.material; tr("Classic") => Material::Classic, tr("Liquid") => Material::Liquid),
+                );
+            }
             if cfg.look.glass == Glass::Live && st.saving() {
                 l.note(tr("Power is being saved, so the glass is made from the wallpaper for now."));
             }
         } else {
-            l.note(tr("Transparency effects are switched off in Windows, so the glass is solid."));
+            l.note(tr("Transparency effects are switched off in Windows, so the glass is solid and Liquid glass is unavailable."));
         }
-        if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
-            let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-            l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
-        }
+        l.amount(tr("Tint"), &percent(cfg.look.tint), (cfg.look.tint - 0.3) / 0.65, Slide::Tint);
         l.amount(tr("Shadows"), &percent(cfg.look.shadows), cfg.look.shadows / 100.0, Slide::Shadows);
     }
     l.amount(tr("Round corners"), &percent(cfg.look.corners), cfg.look.corners / 100.0, Slide::Corners);
     if own {
         l.pick(tr("Border"), "", picks!(cfg.look.border, look.border; tr("Off") => Border::Off, tr("Normal") => Border::Normal, tr("Clearer") => Border::Clear));
+        if st.look.transparency && cfg.look.glass != Glass::Solid && cfg.look.material == Material::Liquid && cfg.look.border == Border::Off {
+            l.note(tr("Turn Border to Normal or Clearer to see the bright edge on Liquid glass."));
+        }
     }
     l.pick(
         tr("Save power"),

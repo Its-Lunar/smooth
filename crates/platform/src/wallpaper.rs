@@ -2,8 +2,11 @@
 use crate::image::{self, Pixels};
 use crate::util::{take, thread};
 use crate::Post;
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::*;
-use windows::Win32::Foundation::{RECT, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, RECT, WAIT_OBJECT_0};
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
@@ -30,7 +33,128 @@ pub enum Picture {
     File(String),
     Colour(u8, u8, u8),
 }
+/// Reject UNC (`\\server\...`), device prefixes (`\\.\`, `\\?\`), relative paths, `..` traversal,
+/// and symlinks/reparse points so untrusted registry/JSON paths cannot coerce SMB auth or traverse.
+fn safe_local_file(path: &Path) -> bool {
+    let raw = path.to_string_lossy();
+    if raw.starts_with(r"\\") {
+        return false;
+    }
+    let mut has_disk = false;
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) if matches!(p.kind(), std::path::Prefix::Disk(_)) => has_disk = true,
+            Component::Prefix(_) | Component::ParentDir => return false,
+            _ => {}
+        }
+    }
+    if !has_disk || !path.is_absolute() {
+        return false;
+    }
+    matches!(std::fs::symlink_metadata(path), Ok(m) if !m.file_type().is_symlink() && m.is_file())
+}
+
+const MAX_WE_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
+static WE_WATCHING: AtomicBool = AtomicBool::new(false);
+
+struct KeyGuard(HKEY);
+impl Drop for KeyGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = RegCloseKey(self.0);
+        }
+    }
+}
+struct HandleGuard(HANDLE);
+impl Drop for HandleGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Read Wallpaper Engine's `config.json` path via `HKCU\Software\WallpaperEngine\installPath`.
+fn we_config() -> Option<PathBuf> {
+    unsafe {
+        let mut buf = [0u16; 520];
+        let mut size = (buf.len() * 2) as u32;
+        let ok = RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\WallpaperEngine"),
+            w!("installPath"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+        .is_ok();
+        if !ok || size < 4 {
+            return None;
+        }
+        let len = (size as usize / 2).min(buf.len());
+        let exe_s = String::from_utf16_lossy(&buf[..len]);
+        let exe_p = Path::new(exe_s.trim_end_matches('\0'));
+        if !safe_local_file(exe_p) {
+            return None;
+        }
+        let p = exe_p.parent()?.join("config.json");
+        safe_local_file(&p).then_some(p)
+    }
+}
+
+/// Extract the active Wallpaper Engine preview image path (jpg/png/webp/gif) using strict JSON parsing.
+fn we_preview() -> Option<String> {
+    let cfg = we_config()?;
+    let meta = std::fs::symlink_metadata(&cfg).ok()?;
+    if meta.file_type().is_symlink() || meta.len() > MAX_WE_CONFIG_BYTES {
+        return None;
+    }
+    let mut text = String::new();
+    std::fs::File::open(&cfg).ok()?.take(MAX_WE_CONFIG_BYTES).read_to_string(&mut text).ok()?;
+    let root: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let obj = root.as_object()?;
+    let mut raw: Option<&str> = None;
+    for (_, val) in obj {
+        if let Some(selected) = val
+            .get("general")
+            .and_then(|g| g.get("wallpaperconfig"))
+            .and_then(|w| w.get("selectedwallpapers"))
+            .and_then(|s| s.as_object())
+        {
+            raw = selected
+                .get("Monitor0")
+                .and_then(|m| m.get("file"))
+                .and_then(|f| f.as_str())
+                .or_else(|| selected.values().find_map(|m| m.get("file").and_then(|f| f.as_str())));
+            if raw.is_some() {
+                break;
+            }
+        }
+    }
+    let wall = Path::new(raw?);
+    if !safe_local_file(wall) {
+        return None;
+    }
+    let dir = wall.parent()?;
+    for name in ["preview.jpg", "preview.jpeg", "preview.png", "preview.webp", "preview.gif"] {
+        let cand = dir.join(name);
+        if safe_local_file(&cand) {
+            return Some(cand.to_string_lossy().into_owned());
+        }
+    }
+    let ext = wall.extension()?.to_string_lossy().to_lowercase();
+    if ["jpg", "jpeg", "png", "webp", "bmp", "gif"].contains(&ext.as_str()) {
+        return Some(wall.to_string_lossy().into_owned());
+    }
+    None
+}
+
 pub fn current(x: i32, y: i32) -> Picture {
+    // Prefer Wallpaper Engine's active preview so theme accent and glass match live wallpapers.
+    if let Some(preview) = we_preview() {
+        return Picture::File(preview);
+    }
     let read = || -> Result<Picture> {
         unsafe {
             let d = desktop()?;
@@ -67,10 +191,15 @@ pub fn pixels(p: &Picture, w: u32, h: u32) -> Pixels {
     }
 }
 fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
+    let cap = (w as usize).checked_mul(h as usize).and_then(|n| n.checked_mul(4));
+    let expected = (i.w as usize).checked_mul(i.h as usize).and_then(|n| n.checked_mul(4));
+    if i.w == 0 || i.h == 0 || w == 0 || h == 0 || cap.is_none() || expected.is_none_or(|n| i.bgra.len() < n) {
+        return Pixels { w, h, bgra: [20, 22, 30, 255].repeat((w as usize).saturating_mul(h as usize)) };
+    }
     let k = (w as f32 / i.w as f32).max(h as f32 / i.h as f32);
     let (sw, sh) = ((w as f32 / k) as u32, (h as f32 / k) as u32);
     let (x, y) = ((i.w - sw.min(i.w)) / 2, (i.h - sh.min(i.h)) / 2);
-    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    let mut out = Vec::with_capacity(cap.unwrap_or(0));
     for r in 0..h {
         let sy = (y + (r as f32 / k) as u32).min(i.h - 1);
         for c in 0..w {
@@ -85,12 +214,37 @@ fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
 /// Reports possible wallpaper changes. Slideshow changes are not broadcast reliably, but Windows writes
 /// them to this registry key.
 pub fn watch(post: Post<()>) {
+    // Watch Wallpaper Engine's active preview path (debounced, single watcher thread) so unrelated
+    // config.json edits never trigger wallpaper reloads or blur rebuilds.
+    if !WE_WATCHING.swap(true, Ordering::SeqCst) {
+        let we_post = post.clone();
+        thread("we-desktop", move || {
+            let mut last_mtime = we_config().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+            let mut last_preview = we_preview();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let mtime = we_config().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+                if mtime == last_mtime {
+                    continue;
+                }
+                last_mtime = mtime;
+                if let Some(preview) = we_preview() {
+                    if last_preview.as_deref() != Some(preview.as_str()) {
+                        last_preview = Some(preview);
+                        we_post(());
+                    }
+                }
+            }
+        });
+    }
     thread("desktop", move || unsafe {
         let mut k = HKEY::default();
         if RegOpenKeyExW(HKEY_CURRENT_USER, w!(r"Control Panel\Desktop"), None, KEY_NOTIFY, &mut k).is_err() {
             return;
         }
+        let _k = KeyGuard(k);
         let Ok(e) = CreateEventW(None, false, false, None) else { return };
+        let _e = HandleGuard(e);
         let arm = || RegNotifyChangeKeyValue(k, false, REG_NOTIFY_CHANGE_LAST_SET, Some(e), true).is_ok();
         if !arm() {
             return;

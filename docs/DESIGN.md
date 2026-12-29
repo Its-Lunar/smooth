@@ -67,6 +67,23 @@ blur between backdrop and tint that takes care of those (`Glass::over`).
 Windows draws a live backdrop again only where something in front of it changes. After a panel has closed, the islands could stay grey until the
 pointer passed over them, so they get a veil too faint to see for a moment (`Glass::freshen`).
 
+`look.material` chooses between `Classic` and `Liquid` (never active in a contrast theme):
+
+| Token | Dark | Light |
+|---|---|---|
+| Tint alpha (`strength` 0.30–0.95) | `0.22..0.64` (bottom `+0.06`, max `0.72`) | `0.38..0.76` (bottom `+0.08`, max `0.84`) |
+| Tint base / deep HSL | `(h, 0.10, 0.065)` / `(h, 0.14, 0.045)` | `(h, 0.16, 0.99)` / mix `(h, 0.22, 0.94)` 50% |
+| Card / well / raised alpha | white `0.055` / `0.050` / `0.16` | white `0.30` / black `0.045` / white `0.86` |
+| Text / dim / faint | `#fbfbfd` / white `0.76` / white `0.52` | `#111114` / black `0.78` / black `0.58` |
+| Live saturation / color matrix | `1.75`, scale `0.96`, bias `-0.02` | `1.50`, scale `1.04`, bias `+0.02` |
+| Stacked `frost` sigma / wallpaper blur | `0.50× reach` / radius `6` (vs `9`) | `0.50× reach` / radius `6` (vs `9`) |
+| Top sheen (0% → 18% → 50%) | white `0.16` → `0.04` → `0.0` | white `0.30` → `0.08` → `0.0` |
+| Bottom caustic (100%) | white→accent 25% @ `0.07` | white→accent 25% @ `0.12` |
+| Outer rim (1 px, diagonal 0→1) | `0.58` / `0.18` / `0.08` / `0.26` | `0.92` / `0.35` / `0.18` / `0.62` |
+| Inner rim (1.25 px inset, diagonal) | white `0.16` → `0` → black `0.22` | white `0.55` → `0` → white `0.25` |
+| `Border::Normal` / `Clear` rim | white `0.56` / `0.80` (boost `1.43×`) | white `0.90` / `1.0` (boost `1.30×`) |
+| Shadow multiplier | `0.85×` (vs `1.0×`) | `0.55×` |
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

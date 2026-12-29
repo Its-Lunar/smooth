@@ -10,6 +10,7 @@ use windows::Win32::System::WinRT::Graphics::Direct2D::*;
 pub enum Value {
     F32(f32),
     U32(u32),
+    Matrix5x4([f32; 20]),
 }
 
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
@@ -26,6 +27,10 @@ impl Effect {
     pub fn blur(source: IGraphicsEffectSource, sigma: f32) -> IGraphicsEffect {
         // Deviation, optimisation (balanced), border (hard: no transparent edge creeping in).
         Effect { id: CLSID_D2D1GaussianBlur, values: vec![Value::F32(sigma), Value::U32(1), Value::U32(1)], source }.into()
+    }
+    /// Direct2D 5×4 color matrix (`D2D1_COLORMATRIX_PROP_COLOR_MATRIX` = index 0).
+    pub fn color_matrix(source: IGraphicsEffectSource, matrix: [f32; 20]) -> IGraphicsEffect {
+        Effect { id: CLSID_D2D1ColorMatrix, values: vec![Value::Matrix5x4(matrix)], source }.into()
     }
 }
 
@@ -52,11 +57,16 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
         match self.values.get(i as usize) {
             Some(Value::F32(v)) => PropertyValue::CreateSingle(*v)?.cast(),
             Some(Value::U32(v)) => PropertyValue::CreateUInt32(*v)?.cast(),
+            Some(Value::Matrix5x4(m)) => PropertyValue::CreateSingleArray(m)?.cast(),
             None => Err(E_INVALIDARG.into()),
         }
     }
-    fn GetSource(&self, _: u32) -> Result<IGraphicsEffectSource> {
-        Ok(self.source.clone())
+    fn GetSource(&self, i: u32) -> Result<IGraphicsEffectSource> {
+        if i == 0 {
+            Ok(self.source.clone())
+        } else {
+            Err(E_INVALIDARG.into())
+        }
     }
     fn GetSourceCount(&self) -> Result<u32> {
         Ok(1)
