@@ -761,13 +761,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         ui.p.unclip();
                         // Crisp outer flap bezel
                         ui.p.stroke(r, rad, 1.0, c.text.alpha(0.24));
-                        // Digits
-                        ui.center(label, rect(r.x, r.y - 0.5, r.w, r.h), size, 700, col);
-                        // Center split-flap hinge crease
-                        let cy = r.cy().round();
-                        ui.p.fill(rect(r.x + 1.0, cy - 0.5, r.w - 2.0, 1.2), 0.0, black.alpha(0.65));
-                        ui.p.fill(rect(r.x + 1.0, cy + 0.7, r.w - 2.0, 0.6), 0.0, c.text.alpha(0.10));
+                        // Push GPU-animated split-flap digit slot
+                        ui.out.flips.push((rect(r.x, r.y - 0.5, r.w, r.h), label.to_string(), Ui::style(size, 700, col, Align::Center)));
                         // Tiny side hinge pins
+                        let cy = r.cy().round();
                         ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                         ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                     };

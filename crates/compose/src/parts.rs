@@ -401,6 +401,85 @@ impl Verse {
     }
 }
 
+/// A split-flap digital clock digit card that folds the old value down and flips the new value into place on the GPU.
+pub struct Flip {
+    pub visual: ContainerVisual,
+    face: Option<Layer>,
+    gone: Option<Layer>,
+    hinge: SpriteVisual,
+}
+impl Flip {
+    pub fn new(gfx: &Gfx, r: Rect, dark: bool) -> Result<Flip> {
+        let c = &gfx.compositor;
+        let visual = c.CreateContainerVisual()?;
+        visual.SetSize(v2(r.w, r.h))?;
+        visual.SetOffset(v3(r.x, r.y))?;
+        visual.SetClip(&c.CreateInsetClip()?)?;
+
+        let hinge = c.CreateSpriteVisual()?;
+        let col = if dark { Color::BLACK.alpha(0.68) } else { Color::BLACK.alpha(0.32) };
+        hinge.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
+        hinge.SetSize(v2((r.w - 2.0).max(1.0), 1.4))?;
+        hinge.SetOffset(v3(1.0, (r.h / 2.0).round() - 0.7))?;
+        visual.Children()?.InsertAtTop(&hinge)?;
+
+        Ok(Flip { visual, face: None, gone: None, hinge })
+    }
+    pub fn show(&mut self, gfx: &Rc<Gfx>, scale_k: f32, text: &str, style: TextStyle, rtl: bool, reduced: bool) -> Result<()> {
+        let size = self.visual.Size()?;
+        let kids = self.visual.Children()?;
+        let new = gfx.layer()?;
+        new.paint(size.X / scale_k, size.Y / scale_k, scale_k, |p| {
+            p.mirror(rtl);
+            p.text(text, p.area(), style)
+        })?;
+        new.visual.SetCenterPoint(v3(size.X / 2.0, size.Y / 2.0))?;
+        if let Some(old) = self.gone.take() {
+            kids.Remove(&old.visual)?;
+        }
+        let animate = !reduced && self.face.is_some();
+        let c = &gfx.compositor;
+        if let Some(old) = self.face.take() {
+            if animate {
+                let half = size.Y * 0.28;
+                let ease_in = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.45, Y: 0.0 }, Vector2 { X: 1.0, Y: 0.6 })?;
+                let sy = c.CreateScalarKeyFrameAnimation()?;
+                sy.InsertKeyFrame(0.0, 1.0)?;
+                sy.InsertKeyFrameWithEasingFunction(1.0, 0.12, &ease_in)?;
+                sy.SetDuration(span(Duration::from_millis(160)))?;
+                old.visual.StartAnimation(h!("Scale.Y"), &sy)?;
+                let oy = c.CreateScalarKeyFrameAnimation()?;
+                oy.InsertKeyFrame(0.0, 0.0)?;
+                oy.InsertKeyFrameWithEasingFunction(1.0, half, &ease_in)?;
+                oy.SetDuration(span(Duration::from_millis(160)))?;
+                old.visual.StartAnimation(h!("Offset.Y"), &oy)?;
+                fade(&old.visual, None, 0.0, Duration::from_millis(160), Duration::ZERO)?;
+                self.gone = Some(old);
+            } else {
+                kids.Remove(&old.visual)?;
+            }
+        }
+        kids.InsertBelow(&new.visual, &self.hinge)?;
+        if animate {
+            let half = size.Y * 0.28;
+            let ease_out = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.30, Y: 1.0 })?;
+            let sy = c.CreateScalarKeyFrameAnimation()?;
+            sy.InsertKeyFrame(0.0, 0.12)?;
+            sy.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
+            sy.SetDuration(span(Duration::from_millis(240)))?;
+            new.visual.StartAnimation(h!("Scale.Y"), &sy)?;
+            let oy = c.CreateScalarKeyFrameAnimation()?;
+            oy.InsertKeyFrame(0.0, -half)?;
+            oy.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_out)?;
+            oy.SetDuration(span(Duration::from_millis(240)))?;
+            new.visual.StartAnimation(h!("Offset.Y"), &oy)?;
+            fade(&new.visual, Some(0.0), 1.0, Duration::from_millis(200), Duration::ZERO)?;
+        }
+        self.face = Some(new);
+        Ok(())
+    }
+}
+
 /// Let a strip of scrolled content fade out at the edges of its view instead of being cut off.
 /// `scroller` moves the strips, `y` is the strip's place on it, `view` and `total` are heights.
 pub fn soft_edges(gfx: &Gfx, strip: &Layer, scroller: &Visual, y: f32, view: f32, total: f32, soft: f32) -> Result<()> {

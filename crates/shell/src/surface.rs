@@ -4,7 +4,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Vinyl, Wave};
+use smooth_compose::parts::{glide, push, soft_edges, Caret, Flip, Frame, Lens, Marquee, Verse, Vinyl, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -471,6 +471,7 @@ pub struct Page {
     vinyl: Option<(Rect, Option<std::rc::Weak<smooth_compose::Bitmap>>, Vinyl)>,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
+    flips: Vec<(Rect, String, Flip)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -508,6 +509,7 @@ impl Page {
             vinyl: None,
             marquee: None,
             verse: None,
+            flips: vec![],
             sprites: HashMap::new(),
             gone: vec![],
             turned: false,
@@ -759,6 +761,40 @@ impl Page {
             None => {
                 if let Some(v) = self.verse.take() {
                     self.part_out(cx, v.2.visual.cast()?, soft)?;
+                }
+            }
+        }
+        let wanted = self.out.flips.clone();
+        if wanted.is_empty() {
+            for f in std::mem::take(&mut self.flips) {
+                self.part_out(cx, f.2.visual.cast()?, soft)?;
+            }
+        } else {
+            let mut same = self.flips.len() == wanted.len();
+            if same {
+                for (cur, (r, _, _)) in self.flips.iter().zip(&wanted) {
+                    if cur.0 != px(*r, k) {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            if !same {
+                for f in std::mem::take(&mut self.flips) {
+                    self.part_out(cx, f.2.visual.cast()?, soft)?;
+                }
+                for (r, _, _) in &wanted {
+                    let rp = px(*r, k);
+                    let f = Flip::new(cx.gfx, rp, cx.st.look.dark)?;
+                    kids.InsertAtTop(&f.visual)?;
+                    self.flips.push((rp, String::new(), f));
+                }
+            }
+            for (cur, (_, t, s)) in self.flips.iter_mut().zip(wanted) {
+                let now = format!("{t}\n{:?}", s.color);
+                if cur.1 != now {
+                    cur.2.show(cx.gfx, k, &t, s, cx.st.rtl, cx.motion.reduced)?;
+                    cur.1 = now;
                 }
             }
         }
