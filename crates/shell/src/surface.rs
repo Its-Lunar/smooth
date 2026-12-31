@@ -903,7 +903,7 @@ impl Page {
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
             Poke::Hop(high) => play::hop(&v, up(high), cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0))),
-            Poke::Dip => play::dip(&v, up(-7.0), cx.motion.bounce()),
+            Poke::Dip => play::dip(&v, up(-3.5), cx.motion.bounce()),
         }
     }
     /// The pictures come out one after another, starting at the pointer. `at` is where along the page that is.
