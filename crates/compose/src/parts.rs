@@ -443,7 +443,7 @@ impl Flip {
             p.mirror(rtl);
             // Lift digits slightly to compensate for font descender padding so they sit dead-center on the card seam.
             let a = p.area();
-            p.text(text, Rect { y: a.y - 1.8, ..a }, style)
+            p.text(text, Rect { y: a.y - 0.8, ..a }, style)
         })?;
         let mid = (size.Y / 2.0).round();
         let clip = gfx.compositor.CreateInsetClip()?;
