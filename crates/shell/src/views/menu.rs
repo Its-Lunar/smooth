@@ -18,11 +18,10 @@ struct Item {
     label: String,
     act: Act,
     bad: bool,
-    tint: Option<smooth_core::color::Color>,
 }
-const ROW: f32 = 36.0;
-const GAP: f32 = 10.0;
-/// Crisp Segoe Fluent Icons warning badge for destructive End task actions.
+const ROW: f32 = 30.0;
+const GAP: f32 = 9.0;
+/// Crisp Segoe Fluent Icons warning octagon for destructive End task actions.
 const END_GLYPH: char = '\u{EA39}';
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
@@ -48,10 +47,9 @@ pub fn program(p: &Process) -> Option<Act> {
     p.exe.contains('\\').then(|| Act::Open(What::Menu(Menu::Program(p.clone()))))
 }
 fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, tint: None });
-    let tinted = |glyph, label: &str, act, hex: u32| Some(Item { glyph, label: label.into(), act, bad: false, tint: Some(smooth_core::color::rgb(hex)) });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, tint: None });
-    let says = |glyph, label| Some(Item { glyph, label, act: Act::None, bad: false, tint: None });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
+    let says = |glyph, label| Some(Item { glyph, label, act: Act::None, bad: false });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -71,9 +69,9 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             if open && !game {
-                v.push(tinted(g::ADD, tr("New window"), Act::NewWindow(id.clone()), 0x60a5fa));
+                v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
-                v.push(tinted(g::WINDOW, tr("Open"), Act::Launch(id.clone()), 0x60a5fa));
+                v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
             }
             if st.in_tray {
                 let (k, on) = (id.clone(), st.cfg.bar.by_tray.contains(id));
@@ -81,22 +79,22 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(i(if on { g::CHECK } else { NONE }, tr("Open by its tray icon"), act));
             }
             if !game {
-                v.push(tinted(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone()), 0xf59e0b));
+                v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
             }
-            v.extend(search::place(st, id).map(|(glyph, label, act)| tinted(glyph, label, act, 0x38bdf8)));
+            v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
             if windows > 1 {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));
             }
             v.push(None);
             v.push(if t.is_some_and(|t| t.pinned) {
-                tinted(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone()), 0x94a3b8)
+                i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone()))
             } else {
-                tinted(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone()), 0x6094f1)
+                i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone()))
             });
-            v.push(tinted(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone()), 0xa78bfa));
+            v.push(i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())));
             if st.cfg.bar.icons.contains_key(id) {
-                v.push(tinted(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone()), 0x94a3b8));
+                v.push(i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())));
             }
             v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
             if open {
@@ -148,7 +146,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, tint: None };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Program(p) => {
@@ -445,7 +443,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
     let first = &v[..v.len().div_ceil(cols)];
     let h = if scrolls(m) { height(&v, ROW).min(SEEN) } else { height(first, row_height(ctx, first)) };
-    ((w.ceil() + 68.0) * cols as f32 + 16.0, h + 16.0)
+    ((w.ceil() + 50.0) * cols as f32 + 12.0, h + 12.0)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
@@ -474,35 +472,26 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
     for i in items {
         let r = a.cut_top(tall(&i, row));
         let Some(i) = i else {
-            ui.p.fill(rect(r.x + 10.0, r.cy() - 0.5, r.w - 20.0, 1.0), 0.0, c.line.alpha(0.65));
+            ui.p.fill(rect(r.x + 12.0, r.cy() - 0.25, r.w - 24.0, 0.5), 0.0, c.text.alpha(0.10));
             continue;
         };
         if i.glyph == NOTE {
-            ui.text(&i.label, rect(r.x + 12.0, r.y - 5.0, r.w - 24.0, 18.0), 12.0, 400, c.dim);
+            ui.text(&i.label, rect(r.x + 12.0, r.y - 4.0, r.w - 24.0, 18.0), 11.5, 400, c.dim);
             continue;
         }
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(12.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(12.0, 0.0), 12.5, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 10.0, i.act);
-        let mut q = r.inset(10.0, 0.0);
+        ui.spot(r, &i.label, 8.0, i.act);
+        let mut q = r.inset(12.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
-        let place = q.cut_left(24.0);
+        let place = q.cut_left(16.0);
         if i.glyph != NONE {
-            let badge = place.center(24.0, 24.0);
-            let (bg, fg) = if i.bad {
-                (c.bad.alpha(0.16), c.bad)
-            } else if let Some(t) = i.tint {
-                (t.alpha(0.15), t)
-            } else {
-                (c.text.alpha(0.06), c.text.alpha(0.82))
-            };
-            ui.p.fill(badge, 6.5, bg);
-            ui.p.icon(i.glyph, badge, 13.5, fg);
+            ui.p.icon(i.glyph, place, 13.0, if i.bad { c.bad } else { c.text.alpha(0.76) });
         }
         q.cut_left(10.0);
-        ui.text(&i.label, q, 13.0, if i.bad { 500 } else { 400 }, col);
+        ui.text(&i.label, q, 12.5, if i.bad { 500 } else { 400 }, col);
     }
 }
 
