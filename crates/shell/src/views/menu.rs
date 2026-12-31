@@ -18,9 +18,12 @@ struct Item {
     label: String,
     act: Act,
     bad: bool,
+    tint: Option<smooth_core::color::Color>,
 }
-const ROW: f32 = 34.0;
-const GAP: f32 = 9.0;
+const ROW: f32 = 36.0;
+const GAP: f32 = 10.0;
+/// Crisp Segoe Fluent Icons warning badge for destructive End task actions.
+const END_GLYPH: char = '\u{EA39}';
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 /// And one below it that says more.
@@ -45,9 +48,10 @@ pub fn program(p: &Process) -> Option<Act> {
     p.exe.contains('\\').then(|| Act::Open(What::Menu(Menu::Program(p.clone()))))
 }
 fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
-    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
-    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
-    let says = |glyph, label| Some(Item { glyph, label, act: Act::None, bad: false });
+    let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false, tint: None });
+    let tinted = |glyph, label: &str, act, hex: u32| Some(Item { glyph, label: label.into(), act, bad: false, tint: Some(smooth_core::color::rgb(hex)) });
+    let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true, tint: None });
+    let says = |glyph, label| Some(Item { glyph, label, act: Act::None, bad: false, tint: None });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -67,9 +71,9 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             if open && !game {
-                v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
+                v.push(tinted(g::ADD, tr("New window"), Act::NewWindow(id.clone()), 0x60a5fa));
             } else if !open {
-                v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
+                v.push(tinted(g::WINDOW, tr("Open"), Act::Launch(id.clone()), 0x60a5fa));
             }
             if st.in_tray {
                 let (k, on) = (id.clone(), st.cfg.bar.by_tray.contains(id));
@@ -77,25 +81,29 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 v.push(i(if on { g::CHECK } else { NONE }, tr("Open by its tray icon"), act));
             }
             if !game {
-                v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
+                v.push(tinted(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone()), 0xf59e0b));
             }
-            v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
+            v.extend(search::place(st, id).map(|(glyph, label, act)| tinted(glyph, label, act, 0x38bdf8)));
             if windows > 1 {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));
             }
             v.push(None);
-            v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
-            v.push(i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())));
+            v.push(if t.is_some_and(|t| t.pinned) {
+                tinted(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone()), 0x94a3b8)
+            } else {
+                tinted(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone()), 0x6094f1)
+            });
+            v.push(tinted(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone()), 0xa78bfa));
             if st.cfg.bar.icons.contains_key(id) {
-                v.push(i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())));
+                v.push(tinted(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone()), 0x94a3b8));
             }
             v.push(i(g::HIDE, tr("Hide from the bar"), Act::HideApp(id.clone())));
             if open {
                 v.push(None);
                 // Explorer is also the desktop.
                 if !id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER) {
-                    v.push(bad(g::STOP, tr("End task"), Act::EndTask(id.clone())));
+                    v.push(bad(END_GLYPH, tr("End task"), Act::EndTask(id.clone())));
                 }
                 // Last, where Windows has it.
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
@@ -140,13 +148,13 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Uninstall(id) => {
             // The question comes first, right under the pointer, so a second click hits nothing.
-            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false };
+            let first = Item { glyph: QUESTION, label: question(st, id), act: Act::None, bad: false, tint: None };
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Program(p) => {
             let mut v = vec![i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.exe.clone()))];
             if may_end(p) {
-                v.extend([None, bad(g::STOP, tr("End task"), Act::Open(What::Menu(Menu::End(p.clone()))))]);
+                v.extend([None, bad(END_GLYPH, tr("End task"), Act::Open(What::Menu(Menu::End(p.clone()))))]);
             }
             v
         }
@@ -157,7 +165,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::End(p) => {
             let lost = says(NOTE, tr("What is not saved in it is lost").into());
-            vec![says(QUESTION, ending(st, p)), lost, None, bad(g::STOP, tr("End task"), Act::EndProgram(p.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
+            vec![says(QUESTION, ending(st, p)), lost, None, bad(END_GLYPH, tr("End task"), Act::EndProgram(p.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::File(path) => {
             let mut v = vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))];
@@ -331,7 +339,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone())), i(g::HIDE, tr("Hide this icon"), super::quick::toggle_hidden(key.clone()))];
             if let Some(pid) = pid {
-                rows.push(bad(g::STOP, tr("End task"), Act::EndProcess(*pid)));
+                rows.push(bad(END_GLYPH, tr("End task"), Act::EndProcess(*pid)));
             }
             rows
         }
@@ -437,7 +445,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
     let first = &v[..v.len().div_ceil(cols)];
     let h = if scrolls(m) { height(&v, ROW).min(SEEN) } else { height(first, row_height(ctx, first)) };
-    ((w.ceil() + 54.0) * cols as f32 + 14.0, h + 14.0)
+    ((w.ceil() + 68.0) * cols as f32 + 16.0, h + 16.0)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
@@ -466,26 +474,35 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
     for i in items {
         let r = a.cut_top(tall(&i, row));
         let Some(i) = i else {
-            ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
+            ui.p.fill(rect(r.x + 10.0, r.cy() - 0.5, r.w - 20.0, 1.0), 0.0, c.line.alpha(0.65));
             continue;
         };
         if i.glyph == NOTE {
-            ui.text(&i.label, rect(r.x + 11.0, r.y - 5.0, r.w - 22.0, 18.0), 12.0, 400, c.dim);
+            ui.text(&i.label, rect(r.x + 12.0, r.y - 5.0, r.w - 24.0, 18.0), 12.0, 400, c.dim);
             continue;
         }
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(12.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
-        let mut q = r.inset(11.0, 0.0);
+        ui.spot(r, &i.label, 10.0, i.act);
+        let mut q = r.inset(10.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
-        let place = q.cut_left(16.0);
+        let place = q.cut_left(24.0);
         if i.glyph != NONE {
-            ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
+            let badge = place.center(24.0, 24.0);
+            let (bg, fg) = if i.bad {
+                (c.bad.alpha(0.16), c.bad)
+            } else if let Some(t) = i.tint {
+                (t.alpha(0.15), t)
+            } else {
+                (c.text.alpha(0.06), c.text.alpha(0.82))
+            };
+            ui.p.fill(badge, 6.5, bg);
+            ui.p.icon(i.glyph, badge, 13.5, fg);
         }
-        q.cut_left(12.0);
-        ui.text(&i.label, q, 13.0, 400, col);
+        q.cut_left(10.0);
+        ui.text(&i.label, q, 13.0, if i.bad { 500 } else { 400 }, col);
     }
 }
 
