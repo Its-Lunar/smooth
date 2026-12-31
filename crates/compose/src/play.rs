@@ -78,10 +78,9 @@ pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
     };
-    let (way, to, wide, high) = if to.0 != 0.0 { (h!("Offset.X"), to.0, h!("Scale.Y"), h!("Scale.X")) } else { (h!("Offset.Y"), to.1, h!("Scale.X"), h!("Scale.Y")) };
-    move_through(way, &[(0.0, 0.0, &rise), (0.35, to, &rise), (0.75, 0.0, &fall), (1.0, 0.0, &fall)])?;
-    move_through(wide, &[(0.0, 1.0, &rise), (0.35, 1.0, &rise), (1.0, 1.0, &fall)])?;
-    move_through(high, &[(0.0, 1.0, &rise), (0.35, 1.0, &rise), (1.0, 1.0, &fall)])
+    let way = if to.0 != 0.0 { h!("Offset.X") } else { h!("Offset.Y") };
+    let dist = if to.0 != 0.0 { to.0 } else { to.1 };
+    move_through(way, &[(0.0, 0.0, &rise), (0.35, dist, &rise), (0.75, 0.0, &fall), (1.0, 0.0, &fall)])
 }
 /// Sink by about so many pixels, in one of the four directions, and come back up: what it stands for went away.
 pub fn dip(v: &Visual, to: (f32, f32), on: Option<Spring>) -> Result<()> {

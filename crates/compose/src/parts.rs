@@ -482,12 +482,7 @@ impl Lens {
         v.StartAnimation(h!("Scale"), &e)
     }
     pub fn follow(&self, x: f32) -> Result<()> {
-        let c = self.props.Compositor()?;
-        let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.22, Y: 1.0 }, Vector2 { X: 0.36, Y: 1.0 })?;
-        let a = c.CreateScalarKeyFrameAnimation()?;
-        a.InsertKeyFrameWithEasingFunction(1.0, x, &ease)?;
-        a.SetDuration(span(Duration::from_millis(45)))?;
-        self.props.StartAnimation(h!("x"), &a)
+        self.props.InsertScalar(h!("x"), x)
     }
     /// 1 while the pointer is over the bar, 0 otherwise.
     pub fn strength(&self, k: f32, time: Duration) -> Result<()> {
