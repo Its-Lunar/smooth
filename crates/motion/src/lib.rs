@@ -226,7 +226,7 @@ impl Motion {
     }
     /// Something small that was let go, or has just appeared.
     pub fn bounce(&self) -> Option<Spring> {
-        self.spring(25.0, 0.42)
+        self.spring(28.0, 0.68)
     }
     /// What hangs on the pointer swings back.
     pub fn swing(&self) -> Option<Spring> {
