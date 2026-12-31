@@ -401,11 +401,15 @@ impl Verse {
     }
 }
 
-/// A split-flap digital clock digit card that folds the old value down and flips the new value into place on the GPU.
+/// A true two-half split-flap digital clock card.
+/// On change, the old top half folds down to the center hinge (0–110 ms), then the new bottom half unfolds (110–250 ms).
 pub struct Flip {
     pub visual: ContainerVisual,
-    face: Option<Layer>,
-    gone: Option<Layer>,
+    back_top: Option<Layer>,
+    back_bottom: Option<Layer>,
+    front_top: Option<Layer>,
+    front_bottom: Option<Layer>,
+    current: Option<String>,
     hinge: SpriteVisual,
 }
 impl Flip {
@@ -417,60 +421,105 @@ impl Flip {
         visual.SetClip(&c.CreateInsetClip()?)?;
 
         let hinge = c.CreateSpriteVisual()?;
-        let col = if dark { Color::BLACK.alpha(0.52) } else { Color::BLACK.alpha(0.24) };
+        let col = if dark { Color::BLACK.alpha(0.45) } else { Color::BLACK.alpha(0.18) };
         hinge.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
-        hinge.SetSize(v2((r.w - 3.0).max(1.0), 0.9))?;
-        hinge.SetOffset(v3(1.5, (r.h / 2.0).round() - 0.45))?;
+        hinge.SetSize(v2((r.w - 4.0).max(1.0), 0.6))?;
+        hinge.SetOffset(v3(2.0, (r.h / 2.0).round() - 0.3))?;
         visual.Children()?.InsertAtTop(&hinge)?;
 
-        Ok(Flip { visual, face: None, gone: None, hinge })
+        Ok(Flip {
+            visual,
+            back_top: None,
+            back_bottom: None,
+            front_top: None,
+            front_bottom: None,
+            current: None,
+            hinge,
+        })
+    }
+    fn paint_half(gfx: &Rc<Gfx>, size: Vector2, scale_k: f32, text: &str, style: TextStyle, rtl: bool, top: bool) -> Result<Layer> {
+        let layer = gfx.layer()?;
+        layer.paint(size.X / scale_k, size.Y / scale_k, scale_k, |p| {
+            p.mirror(rtl);
+            p.text(text, p.area(), style)
+        })?;
+        let mid = (size.Y / 2.0).round();
+        let clip = gfx.compositor.CreateInsetClip()?;
+        if top {
+            clip.SetBottomInset(size.Y - mid)?;
+        } else {
+            clip.SetTopInset(mid)?;
+        }
+        layer.visual.SetClip(&clip)?;
+        layer.visual.SetCenterPoint(v3(size.X / 2.0, mid))?;
+        Ok(layer)
+    }
+    fn clear_layers(&mut self) -> Result<()> {
+        let kids = self.visual.Children()?;
+        for slot in [&mut self.back_top, &mut self.back_bottom, &mut self.front_top, &mut self.front_bottom] {
+            if let Some(l) = slot.take() {
+                kids.Remove(&l.visual)?;
+            }
+        }
+        Ok(())
     }
     pub fn show(&mut self, gfx: &Rc<Gfx>, scale_k: f32, text: &str, style: TextStyle, rtl: bool, reduced: bool) -> Result<()> {
         let size = self.visual.Size()?;
         let kids = self.visual.Children()?;
-        let new = gfx.layer()?;
-        new.paint(size.X / scale_k, size.Y / scale_k, scale_k, |p| {
-            p.mirror(rtl);
-            p.text(text, p.area(), style)
-        })?;
-        new.visual.SetCenterPoint(v3(size.X / 2.0, size.Y / 2.0))?;
-        if let Some(old) = self.gone.take() {
-            kids.Remove(&old.visual)?;
+        let prev = self.current.replace(text.to_string());
+        self.clear_layers()?;
+
+        let animate = !reduced && prev.is_some();
+        let new_top = Self::paint_half(gfx, size, scale_k, text, style, rtl, true)?;
+        let new_bot = Self::paint_half(gfx, size, scale_k, text, style, rtl, false)?;
+
+        if !animate {
+            kids.InsertBelow(&new_top.visual, &self.hinge)?;
+            kids.InsertBelow(&new_bot.visual, &self.hinge)?;
+            self.back_top = Some(new_top);
+            self.back_bottom = Some(new_bot);
+            return Ok(());
         }
-        let animate = !reduced && self.face.is_some();
+
+        let old_text = prev.unwrap_or_default();
+        let old_top = Self::paint_half(gfx, size, scale_k, &old_text, style, rtl, true)?;
+        let old_bot = Self::paint_half(gfx, size, scale_k, &old_text, style, rtl, false)?;
+
+        // Back layers sit stationary behind the hinge: new top half + old bottom half.
+        kids.InsertBelow(&new_top.visual, &self.hinge)?;
+        kids.InsertBelow(&old_bot.visual, &self.hinge)?;
+        // Front layers fold cleanly over the center hinge without overlapping.
+        kids.InsertBelow(&old_top.visual, &self.hinge)?;
+        kids.InsertBelow(&new_bot.visual, &self.hinge)?;
+
         let c = &gfx.compositor;
-        if let Some(old) = self.face.take() {
-            if animate {
-                let half = size.Y * 0.22;
-                let ease_in = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.4, Y: 0.0 }, Vector2 { X: 1.0, Y: 1.0 })?;
-                let oy = c.CreateScalarKeyFrameAnimation()?;
-                oy.InsertKeyFrame(0.0, 0.0)?;
-                oy.InsertKeyFrameWithEasingFunction(1.0, half, &ease_in)?;
-                oy.SetDuration(span(Duration::from_millis(90)))?;
-                old.visual.StartAnimation(h!("Offset.Y"), &oy)?;
-                fade(&old.visual, None, 0.0, Duration::from_millis(80), Duration::ZERO)?;
-                self.gone = Some(old);
-            } else {
-                kids.Remove(&old.visual)?;
-            }
-        }
-        kids.InsertBelow(&new.visual, &self.hinge)?;
-        if animate {
-            let half = size.Y * 0.22;
-            let ease_out = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.30, Y: 1.0 })?;
-            let sy = c.CreateScalarKeyFrameAnimation()?;
-            sy.InsertKeyFrame(0.0, 0.45)?;
-            sy.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
-            sy.SetDuration(span(Duration::from_millis(160)))?;
-            new.visual.StartAnimation(h!("Scale.Y"), &sy)?;
-            let oy = c.CreateScalarKeyFrameAnimation()?;
-            oy.InsertKeyFrame(0.0, -half)?;
-            oy.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_out)?;
-            oy.SetDuration(span(Duration::from_millis(160)))?;
-            new.visual.StartAnimation(h!("Offset.Y"), &oy)?;
-            fade(&new.visual, Some(0.0), 1.0, Duration::from_millis(120), Duration::from_millis(45))?;
-        }
-        self.face = Some(new);
+        let ease_in = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.42, Y: 0.0 }, Vector2 { X: 1.0, Y: 1.0 })?;
+        let ease_out = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.30, Y: 1.0 })?;
+
+        // Phase 1 (0 -> 110ms): old top half folds down flat onto the hinge.
+        let fold = c.CreateScalarKeyFrameAnimation()?;
+        fold.InsertKeyFrame(0.0, 1.0)?;
+        fold.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_in)?;
+        fold.SetDuration(span(Duration::from_millis(110)))?;
+        old_top.visual.StartAnimation(h!("Scale.Y"), &fold)?;
+        fade(&old_top.visual, Some(1.0), 0.35, Duration::from_millis(110), Duration::ZERO)?;
+
+        // Phase 2 (110 -> 250ms): new bottom half unfolds down from the hinge.
+        new_bot.visual.SetScale(v3(1.0, 0.0))?;
+        let unfold = c.CreateScalarKeyFrameAnimation()?;
+        unfold.InsertKeyFrame(0.0, 0.0)?;
+        unfold.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
+        unfold.SetDelayTime(span(Duration::from_millis(110)))?;
+        unfold.SetDuration(span(Duration::from_millis(140)))?;
+        new_bot.visual.StartAnimation(h!("Scale.Y"), &unfold)?;
+
+        // Hide old bottom half once the new bottom flap completely covers it.
+        fade(&old_bot.visual, Some(1.0), 0.0, Duration::from_millis(20), Duration::from_millis(230))?;
+
+        self.back_top = Some(new_top);
+        self.back_bottom = Some(old_bot);
+        self.front_top = Some(old_top);
+        self.front_bottom = Some(new_bot);
         Ok(())
     }
 }

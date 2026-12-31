@@ -745,35 +745,41 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let ss = format!("{s:02}");
                     let show_sec = st.cfg.status.seconds;
                     let draw_card = |ui: &mut Ui, r: Rect, label: &str, size: f32, col: Color| {
-                        let rad = 5.5;
-                        let black = smooth_core::color::rgb(0x000000);
+                        let rad = 7.0;
                         let card_bg = if st.look.dark {
-                            smooth_core::color::rgb(0x101520).alpha(0.92)
+                            smooth_core::color::rgb(0x0c1018).alpha(0.78)
                         } else {
-                            smooth_core::color::rgb(0xf4f6fa).alpha(0.92)
+                            smooth_core::color::rgb(0xf8fafc).alpha(0.84)
                         };
-                        // Card body
+                        // Smoked-glass card body
                         ui.p.fill(r, rad, card_bg);
-                        // Upper flap subtle sheen (top half)
-                        let top = rect(r.x, r.y, r.w, r.h * 0.5);
-                        ui.p.clip(top);
-                        ui.p.fill(r, rad, c.text.alpha(0.08));
+                        // Upper flap specular sheen
+                        let mid = (r.h * 0.5).round();
+                        ui.p.clip(rect(r.x, r.y, r.w, mid));
+                        ui.p.fill(r, rad, if st.look.dark { smooth_core::color::rgb(0xffffff).alpha(0.06) } else { smooth_core::color::rgb(0xffffff).alpha(0.32) });
                         ui.p.unclip();
-                        // Crisp outer flap bezel
-                        ui.p.stroke(r, rad, 1.0, c.text.alpha(0.24));
-                        // Push GPU-animated split-flap digit slot
+                        // Lower flap subtle shade
+                        ui.p.clip(rect(r.x, r.y + mid, r.w, r.h - mid));
+                        ui.p.fill(r, rad, smooth_core::color::rgb(0x000000).alpha(if st.look.dark { 0.18 } else { 0.05 }));
+                        ui.p.unclip();
+                        // Hairline outer bevel
+                        ui.p.stroke(r, rad, 0.8, c.text.alpha(if st.look.dark { 0.16 } else { 0.10 }));
+                        // Push GPU-animated 2-half split-flap digit slot
                         ui.out.flips.push((rect(r.x, r.y - 0.5, r.w, r.h), label.to_string(), Ui::style(size, 700, col, Align::Center)));
-                        // Tiny side hinge pins
-                        let cy = r.cy().round();
-                        ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
-                        ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                     };
-                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &hh, 15.0, c.text));
-                    f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 13.5, 700, c.dim.alpha(0.7)));
-                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &mm, 15.0, c.text));
+                    let draw_colon = |ui: &mut Ui, a: Rect| {
+                        let dot_col = c.dim.alpha(0.62);
+                        let cx = a.cx();
+                        let cy = a.cy();
+                        ui.p.circle(cx, cy - 4.0, 1.35, dot_col);
+                        ui.p.circle(cx, cy + 4.0, 1.35, dot_col);
+                    };
+                    f.add(32.0, |ui, a| draw_card(ui, a.center(32.0, 30.0), &hh, 15.0, c.text));
+                    f.add(6.0, draw_colon);
+                    f.add(32.0, |ui, a| draw_card(ui, a.center(32.0, 30.0), &mm, 15.0, c.text));
                     if show_sec {
-                        f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 13.5, 700, c.dim.alpha(0.7)));
-                        f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &ss, 14.0, c.accent));
+                        f.add(6.0, draw_colon);
+                        f.add(32.0, |ui, a| draw_card(ui, a.center(32.0, 30.0), &ss, 14.5, c.accent));
                     }
                     if !date.is_empty() {
                         f.gap(8.0);
