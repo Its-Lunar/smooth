@@ -747,24 +747,29 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let draw_card = |ui: &mut Ui, r: Rect, label: &str, size: f32, col: Color| {
                         let rad = 5.5;
                         let black = smooth_core::color::rgb(0x000000);
+                        let card_bg = if st.look.dark {
+                            smooth_core::color::rgb(0x101520).alpha(0.92)
+                        } else {
+                            smooth_core::color::rgb(0xf4f6fa).alpha(0.92)
+                        };
                         // Card body
-                        ui.p.fill(r, rad, c.well.alpha(0.95));
+                        ui.p.fill(r, rad, card_bg);
                         // Upper flap subtle sheen (top half)
                         let top = rect(r.x, r.y, r.w, r.h * 0.5);
                         ui.p.clip(top);
-                        ui.p.fill(r, rad, c.text.alpha(0.065));
+                        ui.p.fill(r, rad, c.text.alpha(0.08));
                         ui.p.unclip();
                         // Crisp outer flap bezel
-                        ui.p.stroke(r, rad, 1.0, c.text.alpha(0.20));
+                        ui.p.stroke(r, rad, 1.0, c.text.alpha(0.24));
                         // Digits
                         ui.center(label, rect(r.x, r.y - 0.5, r.w, r.h), size, 700, col);
                         // Center split-flap hinge crease
                         let cy = r.cy().round();
-                        ui.p.fill(rect(r.x + 1.0, cy - 0.5, r.w - 2.0, 1.2), 0.0, black.alpha(0.55));
-                        ui.p.fill(rect(r.x + 1.0, cy + 0.7, r.w - 2.0, 0.6), 0.0, c.text.alpha(0.08));
+                        ui.p.fill(rect(r.x + 1.0, cy - 0.5, r.w - 2.0, 1.2), 0.0, black.alpha(0.65));
+                        ui.p.fill(rect(r.x + 1.0, cy + 0.7, r.w - 2.0, 0.6), 0.0, c.text.alpha(0.10));
                         // Tiny side hinge pins
-                        ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.65));
-                        ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.65));
+                        ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
+                        ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                     };
                     f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 32.0), &hh, 15.5, c.text));
                     f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 14.0, 700, c.dim.alpha(0.7)));
