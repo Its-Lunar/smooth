@@ -852,6 +852,8 @@ pub struct Status {
     pub seconds: bool,
     /// Show the clock as a circular analog dial on the bar.
     pub analog: bool,
+    /// Show the digital clock as retro split-flap cards on the bar.
+    pub flip: bool,
     pub date: DateShows,
     /// The date goes below the time.
     pub two_lines: bool,
@@ -1212,6 +1214,7 @@ impl Default for Status {
         Self {
             seconds: false,
             analog: false,
+            flip: false,
             date: DateShows::Day,
             two_lines: false,
             calendar: false,

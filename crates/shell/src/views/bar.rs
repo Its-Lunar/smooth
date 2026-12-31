@@ -724,6 +724,61 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let (name, opens) = if st.cfg.status.calendar { ("Calendar", What::Calendar) } else { ("Home", What::Home) };
             chunk(f, tr(name), format!("{long}{}{}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), &mut |f| {
                 let (time, like) = (st.bar_clock(st.now), st.bar_clock(20 * 3600));
+                if clock && st.cfg.status.flip && !f.down {
+                    let secs = st.now.rem_euclid(86_400);
+                    let mut h = secs / 3600;
+                    let m = (secs / 60) % 60;
+                    let s = secs % 60;
+                    let is_12h = match st.cfg.general.clock {
+                        smooth_core::config::Clock::H12 => true,
+                        smooth_core::config::Clock::H24 => false,
+                        smooth_core::config::Clock::Auto => !st.look.h24,
+                    };
+                    if is_12h {
+                        h = match h % 12 {
+                            0 => 12,
+                            x => x,
+                        };
+                    }
+                    let hh = format!("{h:02}");
+                    let mm = format!("{m:02}");
+                    let ss = format!("{s:02}");
+                    let show_sec = st.cfg.status.seconds;
+                    let draw_card = |ui: &mut Ui, r: Rect, label: &str, size: f32, col: Color| {
+                        let rad = 5.5;
+                        let black = smooth_core::color::rgb(0x000000);
+                        // Card body
+                        ui.p.fill(r, rad, c.well.alpha(0.95));
+                        // Upper flap subtle sheen (top half)
+                        let top = rect(r.x, r.y, r.w, r.h * 0.5);
+                        ui.p.clip(top);
+                        ui.p.fill(r, rad, c.text.alpha(0.065));
+                        ui.p.unclip();
+                        // Crisp outer flap bezel
+                        ui.p.stroke(r, rad, 1.0, c.text.alpha(0.20));
+                        // Digits
+                        ui.center(label, rect(r.x, r.y - 0.5, r.w, r.h), size, 700, col);
+                        // Center split-flap hinge crease
+                        let cy = r.cy().round();
+                        ui.p.fill(rect(r.x + 1.0, cy - 0.5, r.w - 2.0, 1.2), 0.0, black.alpha(0.55));
+                        ui.p.fill(rect(r.x + 1.0, cy + 0.7, r.w - 2.0, 0.6), 0.0, c.text.alpha(0.08));
+                        // Tiny side hinge pins
+                        ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.65));
+                        ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.65));
+                    };
+                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 32.0), &hh, 15.5, c.text));
+                    f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 14.0, 700, c.dim.alpha(0.7)));
+                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 32.0), &mm, 15.5, c.text));
+                    if show_sec {
+                        f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 14.0, 700, c.dim.alpha(0.7)));
+                        f.add(28.0, |ui, a| draw_card(ui, a.center(28.0, 30.0), &ss, 13.5, c.accent));
+                    }
+                    if !date.is_empty() {
+                        f.gap(8.0);
+                        f.text(&date, 12.5, 400, c.dim);
+                    }
+                    return;
+                }
                 if clock && st.cfg.status.analog {
                     let secs = st.now.rem_euclid(86_400) as f32;
                     let size = if f.down { 36.0 } else { 40.0 };

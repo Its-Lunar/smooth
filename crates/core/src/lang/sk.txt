@@ -963,3 +963,4 @@ Turn Border to Normal or Clearer to see the bright edge on Liquid glass. = Turn 
 Clock style = Clock style
 Digital = Digital
 Analog = Analog
+Flip clock = Flip clock
