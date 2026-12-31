@@ -768,12 +768,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         ui.p.fill(rect(r.x + 0.5, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                         ui.p.fill(rect(r.right() - 2.3, cy - 2.0, 1.8, 4.0), 0.8, black.alpha(0.75));
                     };
-                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 32.0), &hh, 15.5, c.text));
-                    f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 14.0, 700, c.dim.alpha(0.7)));
-                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 32.0), &mm, 15.5, c.text));
+                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &hh, 15.0, c.text));
+                    f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 13.5, 700, c.dim.alpha(0.7)));
+                    f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &mm, 15.0, c.text));
                     if show_sec {
-                        f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 14.0, 700, c.dim.alpha(0.7)));
-                        f.add(28.0, |ui, a| draw_card(ui, a.center(28.0, 30.0), &ss, 13.5, c.accent));
+                        f.add(7.0, |ui, a| ui.center(":", rect(a.x, a.y - 1.0, a.w, a.h), 13.5, 700, c.dim.alpha(0.7)));
+                        f.add(30.0, |ui, a| draw_card(ui, a.center(30.0, 30.0), &ss, 14.0, c.accent));
                     }
                     if !date.is_empty() {
                         f.gap(8.0);

@@ -417,10 +417,10 @@ impl Flip {
         visual.SetClip(&c.CreateInsetClip()?)?;
 
         let hinge = c.CreateSpriteVisual()?;
-        let col = if dark { Color::BLACK.alpha(0.68) } else { Color::BLACK.alpha(0.32) };
+        let col = if dark { Color::BLACK.alpha(0.52) } else { Color::BLACK.alpha(0.24) };
         hinge.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
-        hinge.SetSize(v2((r.w - 2.0).max(1.0), 1.4))?;
-        hinge.SetOffset(v3(1.0, (r.h / 2.0).round() - 0.7))?;
+        hinge.SetSize(v2((r.w - 3.0).max(1.0), 0.9))?;
+        hinge.SetOffset(v3(1.5, (r.h / 2.0).round() - 0.45))?;
         visual.Children()?.InsertAtTop(&hinge)?;
 
         Ok(Flip { visual, face: None, gone: None, hinge })
@@ -441,19 +441,14 @@ impl Flip {
         let c = &gfx.compositor;
         if let Some(old) = self.face.take() {
             if animate {
-                let half = size.Y * 0.28;
-                let ease_in = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.45, Y: 0.0 }, Vector2 { X: 1.0, Y: 0.6 })?;
-                let sy = c.CreateScalarKeyFrameAnimation()?;
-                sy.InsertKeyFrame(0.0, 1.0)?;
-                sy.InsertKeyFrameWithEasingFunction(1.0, 0.12, &ease_in)?;
-                sy.SetDuration(span(Duration::from_millis(160)))?;
-                old.visual.StartAnimation(h!("Scale.Y"), &sy)?;
+                let half = size.Y * 0.22;
+                let ease_in = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.4, Y: 0.0 }, Vector2 { X: 1.0, Y: 1.0 })?;
                 let oy = c.CreateScalarKeyFrameAnimation()?;
                 oy.InsertKeyFrame(0.0, 0.0)?;
                 oy.InsertKeyFrameWithEasingFunction(1.0, half, &ease_in)?;
-                oy.SetDuration(span(Duration::from_millis(160)))?;
+                oy.SetDuration(span(Duration::from_millis(90)))?;
                 old.visual.StartAnimation(h!("Offset.Y"), &oy)?;
-                fade(&old.visual, None, 0.0, Duration::from_millis(160), Duration::ZERO)?;
+                fade(&old.visual, None, 0.0, Duration::from_millis(80), Duration::ZERO)?;
                 self.gone = Some(old);
             } else {
                 kids.Remove(&old.visual)?;
@@ -461,19 +456,19 @@ impl Flip {
         }
         kids.InsertBelow(&new.visual, &self.hinge)?;
         if animate {
-            let half = size.Y * 0.28;
+            let half = size.Y * 0.22;
             let ease_out = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.30, Y: 1.0 })?;
             let sy = c.CreateScalarKeyFrameAnimation()?;
-            sy.InsertKeyFrame(0.0, 0.12)?;
+            sy.InsertKeyFrame(0.0, 0.45)?;
             sy.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
-            sy.SetDuration(span(Duration::from_millis(240)))?;
+            sy.SetDuration(span(Duration::from_millis(160)))?;
             new.visual.StartAnimation(h!("Scale.Y"), &sy)?;
             let oy = c.CreateScalarKeyFrameAnimation()?;
             oy.InsertKeyFrame(0.0, -half)?;
             oy.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_out)?;
-            oy.SetDuration(span(Duration::from_millis(240)))?;
+            oy.SetDuration(span(Duration::from_millis(160)))?;
             new.visual.StartAnimation(h!("Offset.Y"), &oy)?;
-            fade(&new.visual, Some(0.0), 1.0, Duration::from_millis(200), Duration::ZERO)?;
+            fade(&new.visual, Some(0.0), 1.0, Duration::from_millis(120), Duration::from_millis(45))?;
         }
         self.face = Some(new);
         Ok(())
