@@ -384,20 +384,14 @@ pub fn icon(id: &str, px: i32, light: bool) -> Option<Pixels> {
     }
     unsafe {
         let it = item(id).ok()?;
-        let best = drawn(&it, px).map(image::trim);
-        if let Some(p) = best.as_ref().filter(|p| p.w >= 48 && p.h >= 48) {
-            return Some(p.clone());
+        if let Some(p) = drawn(&it, px) {
+            return Some(image::trim(p));
         }
-        if let Ok(f) = it.cast::<IShellItemImageFactory>() {
-            if let Ok(b) = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY) {
-                let p = image::from_hbitmap(b);
-                let _ = DeleteObject(b.into());
-                if let Some(p) = p.map(image::trim) {
-                    return Some(p);
-                }
-            }
-        }
-        best
+        let f: IShellItemImageFactory = it.cast().ok()?;
+        let b = f.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY).ok()?;
+        let p = image::from_hbitmap(b);
+        let _ = DeleteObject(b.into());
+        p.map(image::trim)
     }
 }
 /// Is there an icon in this program, or in what a shortcut names? Some only give one to their windows.

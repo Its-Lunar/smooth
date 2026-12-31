@@ -44,9 +44,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if key.contains(":\\") && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
         return image::load(key, SIZE.load(Relaxed).max(96) as u32).ok().map(round);
     }
-    // Without an icon in the program Windows would only give a blank or generic one.
+    // Without an icon in the program Windows would only give a blank one.
     let target_px = SIZE.load(Relaxed).max(96);
-    let own = window.filter(|_| !matches!(ext.as_str(), "exe" | "lnk") || !apps::has_icon(key)).and_then(wins::icon);
+    let own = window.filter(|_| matches!(ext.as_str(), "exe" | "lnk") && !apps::has_icon(key)).and_then(wins::icon);
     let app = || apps::icon(key, target_px, LIGHT.load(Relaxed));
     own.or_else(app).or_else(|| apps::sender_icon(key)).or_else(|| window.and_then(wins::icon)).map(round)
 }
