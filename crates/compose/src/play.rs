@@ -68,8 +68,8 @@ pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
         return Ok(());
     }
     let c = v.Compositor()?;
-    let rise = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.2, Y: 0.75 }, Vector2 { X: 0.45, Y: 1.0 })?;
-    let fall = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.55, Y: 0.0 }, Vector2 { X: 0.8, Y: 0.25 })?;
+    let rise = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.16, Y: 1.0 }, Vector2 { X: 0.30, Y: 1.0 })?;
+    let fall = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.50, Y: 0.0 }, Vector2 { X: 0.78, Y: 1.0 })?;
     let move_through = |name: &HSTRING, keys: &[(f32, f32, &CubicBezierEasingFunction)]| -> Result<()> {
         let a = c.CreateScalarKeyFrameAnimation()?;
         for (t, x, e) in keys {
@@ -80,7 +80,7 @@ pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
     };
     let way = if to.0 != 0.0 { h!("Offset.X") } else { h!("Offset.Y") };
     let dist = if to.0 != 0.0 { to.0 } else { to.1 };
-    move_through(way, &[(0.0, 0.0, &rise), (0.35, dist, &rise), (0.75, 0.0, &fall), (1.0, 0.0, &fall)])
+    move_through(way, &[(0.0, 0.0, &rise), (0.42, dist, &rise), (1.0, 0.0, &fall)])
 }
 /// Sink by about so many pixels, in one of the four directions, and come back up: what it stands for went away.
 pub fn dip(v: &Visual, to: (f32, f32), on: Option<Spring>) -> Result<()> {
