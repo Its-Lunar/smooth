@@ -441,7 +441,9 @@ impl Flip {
         let layer = gfx.layer()?;
         layer.paint(size.X / scale_k, size.Y / scale_k, scale_k, |p| {
             p.mirror(rtl);
-            p.text(text, p.area(), style)
+            // Lift digits slightly to compensate for font descender padding so they sit dead-center on the card seam.
+            let a = p.area();
+            p.text(text, Rect { y: a.y - 1.8, ..a }, style)
         })?;
         let mid = (size.Y / 2.0).round();
         let clip = gfx.compositor.CreateInsetClip()?;

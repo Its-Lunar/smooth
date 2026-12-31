@@ -765,7 +765,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         // Hairline outer bevel
                         ui.p.stroke(r, rad, 0.8, c.text.alpha(if st.look.dark { 0.16 } else { 0.10 }));
                         // Push GPU-animated 2-half split-flap digit slot
-                        ui.out.flips.push((rect(r.x, r.y - 0.5, r.w, r.h), label.to_string(), Ui::style(size, 700, col, Align::Center)));
+                        ui.out.flips.push((r, label.to_string(), Ui::style(size, 700, col, Align::Center)));
                     };
                     let draw_colon = |ui: &mut Ui, a: Rect| {
                         let dot_col = c.dim.alpha(0.62);
